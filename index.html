@@ -90,6 +90,17 @@ button:hover { background: var(--secondary); }
         <label>反面（可選）</label>
         <input type="file" id="backImg" accept="image/*" capture="environment">
       </div>
+      <div class="form-group">
+        <label>辨識語言（建議先選較少語言，較穩定）</label>
+        <select id="ocrLang">
+          <option value="chi_tra+eng">繁體中文 + 英文（推薦）</option>
+          <option value="chi_sim+eng">簡體中文 + 英文</option>
+          <option value="jpn+eng">日文 + 英文</option>
+          <option value="vie+eng">越南文 + 英文</option>
+          <option value="chi_tra+chi_sim+eng">繁中 + 簡中 + 英文</option>
+          <option value="chi_tra+chi_sim+jpn+vie+eng">全部語言（較慢，可能失敗）</option>
+        </select>
+      </div>
       <div class="ocr-preview" id="preview"></div>
       <div class="progress" id="ocrProgress"></div>
     </div>
@@ -299,15 +310,18 @@ async function runOCR() {
     return;
   }
 
+  const lang = document.getElementById('ocrLang').value;
   const progress = document.getElementById('ocrProgress');
-  progress.textContent = '正在載入辨識引擎（繁中+簡中+日文+越南文+英文）...';
+  progress.textContent = '正在載入辨識引擎（' + lang + '）...';
 
   try {
     const { createWorker } = Tesseract;
-    const worker = await createWorker('chi_tra+chi_sim+jpn+vie+eng', 1, {
+    const worker = await createWorker(lang, 1, {
       logger: m => {
         if (m.status === 'recognizing text') {
           progress.textContent = `辨識中... ${Math.round(m.progress * 100)}%`;
+        } else if (m.status) {
+          progress.textContent = m.status + '...';
         }
       }
     });
@@ -333,8 +347,8 @@ async function runOCR() {
     openModal();
   } catch (err) {
     console.error(err);
-    progress.textContent = '辨識失敗：' + err.message;
-    alert('辨識過程發生錯誤，請重試或改用手動輸入');
+    progress.textContent = '辨識失敗：' + (err.message || err);
+    alert('辨識失敗。建議：\n1. 先選擇「繁體中文 + 英文」再試\n2. 確認網路穩定（第一次會下載語言包）\n3. 照片光線充足、名片清晰\n\n錯誤：' + (err.message || err));
   }
 }
 
