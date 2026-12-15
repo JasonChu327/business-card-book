@@ -1,1 +1,406 @@
-PLACEHOLDER_AGAIN
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="名片簿">
+<meta name="theme-color" content="#1F4E79">
+<title>名片簿</title>
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' fill='%231F4E79'/%3E%3Ctext x='90' y='110' font-size='80' text-anchor='middle' fill='white'%3E📇%3C/text%3E%3C/svg%3E">
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<style>
+:root { --primary: #1F4E79; --secondary: #2E75B6; --bg: #f8f9fa; --card: #ffffff; --accent: #c47a5a; }
+* { box-sizing: border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif; margin: 0; background: var(--bg); color: #333; }
+header { background: var(--primary); color: white; padding: 1.5rem; text-align: center; }
+header h1 { margin: 0; font-size: 1.8rem; }
+.container { max-width: 900px; margin: 0 auto; padding: 1rem; }
+.search-bar { margin: 1rem 0; display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+.filters { display: flex; gap: 0.5rem; margin: 0.5rem 0; flex-wrap: wrap; }
+.filters select, .filters input { width: auto; min-width: 120px; }
+.date-tag { background: #fff3cd; color: #856404; }
+input, select, textarea { padding: 0.6rem; border: 1px solid #ddd; border-radius: 6px; font-size: 1rem; width: 100%; }
+button { background: var(--primary); color: white; border: none; padding: 0.7rem 1.2rem; border-radius: 6px; cursor: pointer; font-size: 1rem; }
+button:hover { background: var(--secondary); }
+.btn-secondary { background: #6c757d; }
+.btn-ocr { background: #28a745; }
+.cards { display: grid; gap: 1rem; margin-top: 1rem; }
+.card { background: var(--card); border-radius: 10px; padding: 1.2rem; box-shadow: 0 2px 8px rgba(0,0,0,0.08); border-left: 4px solid var(--primary); }
+.card h3 { margin: 0 0 0.3rem; color: var(--primary); }
+.card .company { color: #666; font-size: 0.95rem; margin-bottom: 0.5rem; }
+.card .meta { font-size: 0.9rem; color: #555; line-height: 1.6; }
+.card .tags { margin-top: 0.5rem; }
+.tag { display: inline-block; background: #e3f2fd; color: var(--primary); padding: 0.2rem 0.6rem; border-radius: 12px; font-size: 0.8rem; margin-right: 0.3rem; }
+.importance-5 { border-left-color: #c00000; }
+.importance-4 { border-left-color: #e67e22; }
+.modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1000; }
+.modal-content { background: white; margin: 5% auto; padding: 1.5rem; border-radius: 12px; max-width: 500px; max-height: 85vh; overflow-y: auto; }
+.form-group { margin-bottom: 0.8rem; }
+.form-group label { display: block; margin-bottom: 0.3rem; font-weight: 600; font-size: 0.9rem; }
+.actions { display: flex; gap: 0.5rem; justify-content: flex-end; margin-top: 1rem; flex-wrap: wrap; }
+.empty { text-align: center; color: #888; padding: 3rem; }
+.ocr-section { background: #f1f8ff; border-radius: 8px; padding: 1rem; margin-bottom: 1rem; }
+.ocr-preview { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
+.ocr-preview img { max-width: 48%; border-radius: 6px; border: 1px solid #ddd; }
+.progress { font-size: 0.9rem; color: #1F4E79; margin-top: 0.5rem; }
+</style>
+</head>
+<body>
+<header>
+  <h1>📇 名片簿</h1>
+  <p>數位聯絡人管理系統 · 支援繁中/簡中/日文/越南文/英文 OCR</p>
+</header>
+<div class="container">
+  <div class="search-bar">
+    <input type="text" id="search" placeholder="快速搜尋姓名、公司、電話、Email、備註..." autofocus>
+    <button onclick="clearSearch()" class="btn-secondary">清除</button>
+    <button onclick="openModal()">＋ 新增名片</button>
+    <button class="btn-ocr" onclick="openOCR()">📷 拍攝名片辨識</button>
+  </div>
+  <div class="filters">
+    <select id="sortBy" onchange="render()">
+      <option value="newest">建立日期：最新優先</option>
+      <option value="oldest">建立日期：最舊優先</option>
+      <option value="name">姓名排序</option>
+      <option value="importance">重要程度優先</option>
+    </select>
+    <select id="categoryFilter" onchange="render()">
+      <option value="">全部分類</option>
+      <option>客戶</option><option>供應商</option><option>合作夥伴</option>
+      <option>越南客戶</option><option>台灣客戶</option><option>內部同事</option><option>其他</option>
+    </select>
+    <input type="date" id="dateFrom" onchange="render()" title="建立日期起">
+    <input type="date" id="dateTo" onchange="render()" title="建立日期迄">
+  </div>
+  <div id="cards" class="cards"></div>
+</div>
+
+<!-- OCR Modal -->
+<div id="ocrModal" class="modal">
+  <div class="modal-content">
+    <h2>拍攝名片正反面</h2>
+    <div class="ocr-section">
+      <div class="form-group">
+        <label>正面</label>
+        <input type="file" id="frontImg" accept="image/*" capture="environment">
+      </div>
+      <div class="form-group">
+        <label>反面（可選）</label>
+        <input type="file" id="backImg" accept="image/*" capture="environment">
+      </div>
+      <div class="ocr-preview" id="preview"></div>
+      <div class="progress" id="ocrProgress"></div>
+    </div>
+    <div class="actions">
+      <button type="button" class="btn-secondary" onclick="closeOCR()">取消</button>
+      <button class="btn-ocr" onclick="runOCR()">開始辨識</button>
+    </div>
+  </div>
+</div>
+
+<!-- Edit Modal -->
+<div id="modal" class="modal">
+  <div class="modal-content">
+    <h2 id="modalTitle">新增名片</h2>
+    <form id="cardForm">
+      <div class="form-group"><label>姓名 *</label><input type="text" id="name" required></div>
+      <div class="form-group"><label>公司</label><input type="text" id="company"></div>
+      <div class="form-group"><label>職稱</label><input type="text" id="title"></div>
+      <div class="form-group"><label>電話</label><input type="text" id="phone"></div>
+      <div class="form-group"><label>手機</label><input type="text" id="mobile"></div>
+      <div class="form-group"><label>Email</label><input type="email" id="email"></div>
+      <div class="form-group"><label>地址</label><input type="text" id="address"></div>
+      <div class="form-group"><label>網站</label><input type="text" id="website"></div>
+      <div class="form-group"><label>分類</label>
+        <select id="category">
+          <option>客戶</option><option>供應商</option><option>合作夥伴</option>
+          <option>越南客戶</option><option>台灣客戶</option><option>內部同事</option><option>其他</option>
+        </select>
+      </div>
+      <div class="form-group"><label>重要程度</label>
+        <select id="importance">
+          <option value="1">1 - 一般</option><option value="2">2</option><option value="3">3</option>
+          <option value="4">4</option><option value="5" selected>5 - 非常重要</option>
+        </select>
+      </div>
+      <div class="form-group"><label>建立日期</label><input type="date" id="created"></div>
+      <div class="form-group"><label>備註（含原始辨識文字）</label><textarea id="notes" rows="4"></textarea></div>
+      <div class="actions">
+        <button type="button" class="btn-secondary" onclick="closeModal()">取消</button>
+        <button type="submit">儲存</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+let cards = JSON.parse(localStorage.getItem('businessCards') || '[]');
+let editingId = null;
+
+function save() { localStorage.setItem('businessCards', JSON.stringify(cards)); render(); }
+
+function render() {
+  const filter = document.getElementById('search').value.trim();
+  const sortBy = document.getElementById('sortBy').value;
+  const catFilter = document.getElementById('categoryFilter').value;
+  const dateFrom = document.getElementById('dateFrom').value;
+  const dateTo = document.getElementById('dateTo').value;
+
+  let filtered = cards.filter(c => {
+    if (filter && !Object.values(c).some(v => String(v).toLowerCase().includes(filter.toLowerCase()))) return false;
+    if (catFilter && c.category !== catFilter) return false;
+    if (dateFrom && c.created < dateFrom) return false;
+    if (dateTo && c.created > dateTo) return false;
+    return true;
+  });
+
+  filtered.sort((a, b) => {
+    if (sortBy === 'newest') return (b.created || '').localeCompare(a.created || '');
+    if (sortBy === 'oldest') return (a.created || '').localeCompare(b.created || '');
+    if (sortBy === 'name') return (a.name || '').localeCompare(b.name || '', 'zh-TW');
+    if (sortBy === 'importance') return (b.importance || 0) - (a.importance || 0);
+    return 0;
+  });
+
+  const container = document.getElementById('cards');
+  if (filtered.length === 0) {
+    container.innerHTML = '<div class="empty">找不到符合條件的名片<br>試試清除篩選或新增名片</div>';
+    return;
+  }
+  container.innerHTML = filtered.map(c => `
+    <div class="card importance-${c.importance || 3}">
+      <h3>${c.name || '未命名'}</h3>
+      <div class="company">${c.company || ''} ${c.title ? '· ' + c.title : ''}</div>
+      <div class="meta">
+        ${c.phone ? '📞 ' + c.phone + '<br>' : ''}
+        ${c.mobile ? '📱 ' + c.mobile + '<br>' : ''}
+        ${c.email ? '✉️ ' + c.email + '<br>' : ''}
+        ${c.address ? '📍 ' + c.address + '<br>' : ''}
+        ${c.notes ? '📝 ' + c.notes.substring(0, 80) + (c.notes.length > 80 ? '...' : '') : ''}
+      </div>
+      <div class="tags">
+        <span class="tag">${c.category || '未分類'}</span>
+        <span class="tag">重要度 ${c.importance || '-'}</span>
+        <span class="tag date-tag">建立：${c.created || '未知'}</span>
+      </div>
+      <div style="margin-top:0.8rem;text-align:right">
+        <button onclick="editCard('${c.id}')" style="padding:0.4rem 0.8rem;font-size:0.85rem">編輯</button>
+        <button onclick="deleteCard('${c.id}')" style="padding:0.4rem 0.8rem;font-size:0.85rem;background:#dc3545">刪除</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+function clearSearch() {
+  document.getElementById('search').value = '';
+  document.getElementById('categoryFilter').value = '';
+  document.getElementById('dateFrom').value = '';
+  document.getElementById('dateTo').value = '';
+  document.getElementById('sortBy').value = 'newest';
+  render();
+}
+
+document.getElementById('search').oninput = function() { render(); };
+
+function openModal(id = null) {
+  editingId = id;
+  document.getElementById('modalTitle').textContent = id ? '編輯名片' : '新增名片';
+  const form = document.getElementById('cardForm');
+  form.reset();
+  if (id) {
+    const c = cards.find(x => x.id === id);
+    if (c) {
+      Object.keys(c).forEach(k => {
+        const el = document.getElementById(k);
+        if (el) el.value = c[k];
+      });
+    }
+  } else {
+    document.getElementById('created').value = new Date().toISOString().split('T')[0];
+  }
+  document.getElementById('modal').style.display = 'block';
+}
+
+function closeModal() { document.getElementById('modal').style.display = 'none'; editingId = null; }
+
+function editCard(id) { openModal(id); }
+
+function deleteCard(id) {
+  if (confirm('確定要刪除這張名片嗎？')) {
+    cards = cards.filter(c => c.id !== id);
+    save();
+  }
+}
+
+document.getElementById('cardForm').onsubmit = function(e) {
+  e.preventDefault();
+  const data = {
+    id: editingId || Date.now().toString(),
+    name: document.getElementById('name').value,
+    company: document.getElementById('company').value,
+    title: document.getElementById('title').value,
+    phone: document.getElementById('phone').value,
+    mobile: document.getElementById('mobile').value,
+    email: document.getElementById('email').value,
+    address: document.getElementById('address').value,
+    website: document.getElementById('website').value,
+    category: document.getElementById('category').value,
+    importance: document.getElementById('importance').value,
+    notes: document.getElementById('notes').value,
+    created: editingId ? cards.find(c => c.id === editingId)?.created : (document.getElementById('created').value || new Date().toISOString().split('T')[0])
+  };
+  if (editingId) {
+    const idx = cards.findIndex(c => c.id === editingId);
+    cards[idx] = data;
+  } else {
+    cards.push(data);
+  }
+  save();
+  closeModal();
+};
+
+// OCR Functions
+function openOCR() {
+  document.getElementById('ocrModal').style.display = 'block';
+  document.getElementById('preview').innerHTML = '';
+  document.getElementById('ocrProgress').textContent = '';
+  document.getElementById('frontImg').value = '';
+  document.getElementById('backImg').value = '';
+}
+
+function closeOCR() { document.getElementById('ocrModal').style.display = 'none'; }
+
+document.getElementById('frontImg').onchange = function(e) { previewImage(e, 'front'); };
+document.getElementById('backImg').onchange = function(e) { previewImage(e, 'back'); };
+
+function previewImage(e, side) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(ev) {
+    const img = document.createElement('img');
+    img.src = ev.target.result;
+    img.dataset.side = side;
+    const preview = document.getElementById('preview');
+    const existing = preview.querySelector(`img[data-side="${side}"]`);
+    if (existing) existing.remove();
+    preview.appendChild(img);
+  };
+  reader.readAsDataURL(file);
+}
+
+async function runOCR() {
+  const frontFile = document.getElementById('frontImg').files[0];
+  const backFile = document.getElementById('backImg').files[0];
+  if (!frontFile && !backFile) {
+    alert('請至少拍攝正面');
+    return;
+  }
+
+  const progress = document.getElementById('ocrProgress');
+  progress.textContent = '正在載入辨識引擎（繁中+簡中+日文+越南文+英文）...';
+
+  try {
+    const { createWorker } = Tesseract;
+    const worker = await createWorker('chi_tra+chi_sim+jpn+vie+eng', 1, {
+      logger: m => {
+        if (m.status === 'recognizing text') {
+          progress.textContent = `辨識中... ${Math.round(m.progress * 100)}%`;
+        }
+      }
+    });
+
+    let fullText = '';
+
+    if (frontFile) {
+      progress.textContent = '辨識正面...';
+      const { data: { text } } = await worker.recognize(frontFile);
+      fullText += '【正面】\n' + text + '\n\n';
+    }
+    if (backFile) {
+      progress.textContent = '辨識反面...';
+      const { data: { text } } = await worker.recognize(backFile);
+      fullText += '【反面】\n' + text + '\n';
+    }
+
+    await worker.terminate();
+
+    progress.textContent = '辨識完成，正在解析...';
+    parseAndFill(fullText);
+    closeOCR();
+    openModal();
+  } catch (err) {
+    console.error(err);
+    progress.textContent = '辨識失敗：' + err.message;
+    alert('辨識過程發生錯誤，請重試或改用手動輸入');
+  }
+}
+
+function parseAndFill(text) {
+  document.getElementById('cardForm').reset();
+  document.getElementById('notes').value = text;
+
+  const lines = text.split('\n').map(l => l.trim()).filter(l => l);
+
+  const emailMatch = text.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
+  if (emailMatch) document.getElementById('email').value = emailMatch[0];
+
+  const webMatch = text.match(/(www\.[^\s]+|https?:\/\/[^\s]+)/i);
+  if (webMatch) document.getElementById('website').value = webMatch[0];
+
+  const phoneMatches = text.match(/(\+?\d{1,4}[-.\s]?)?\(?\d{2,4}\)?[-.\s]?\d{3,4}[-.\s]?\d{3,4}/g) || [];
+  const mobiles = [];
+  const phones = [];
+  phoneMatches.forEach(p => {
+    const clean = p.replace(/[^\d+]/g, '');
+    if (clean.length >= 10 && (clean.startsWith('09') || clean.startsWith('+8869') || clean.startsWith('84') || clean.length === 10 || clean.length === 11)) {
+      mobiles.push(p);
+    } else {
+      phones.push(p);
+    }
+  });
+  if (phones.length) document.getElementById('phone').value = phones[0];
+  if (mobiles.length) document.getElementById('mobile').value = mobiles[0];
+
+  let possibleName = '';
+  let possibleCompany = '';
+  let possibleTitle = '';
+
+  for (const line of lines) {
+    if (line.length < 2 || line.length > 40) continue;
+    if (line.includes('@') || line.includes('www') || /\d{4}/.test(line)) continue;
+
+    if (/經理|主管|總監|工程師|專員|助理|Director|Manager|Engineer|Purchasing|Sales/i.test(line)) {
+      possibleTitle = line;
+      continue;
+    }
+    if (/公司|有限|股份|科技|電子|Vietnam|Corp|Ltd|Inc|Co\./i.test(line)) {
+      possibleCompany = line;
+      continue;
+    }
+    if (!possibleName && (line.length <= 6 || /^[A-Z][a-z]+ [A-Z][a-z]+/.test(line))) {
+      possibleName = line;
+    }
+  }
+
+  if (possibleName) document.getElementById('name').value = possibleName;
+  if (possibleCompany) document.getElementById('company').value = possibleCompany;
+  if (possibleTitle) document.getElementById('title').value = possibleTitle;
+
+  const addrLine = lines.find(l => /路|街|區|市|縣|號|Address|Street|Hanoi|Taipei/i.test(l) && l.length > 8);
+  if (addrLine) document.getElementById('address').value = addrLine;
+}
+
+if (cards.length === 0) {
+  cards = [
+    {id:'1', name:'王小明', company:'好德科技', title:'業務經理', phone:'02-1234-5678', mobile:'0912-345-678', email:'ming.wang@howteh.com', category:'客戶', importance:'5', notes:'越南EMS主要窗口', created:'2026-12-01'},
+    {id:'2', name:'Nguyen Van A', company:'Amtran Vietnam', title:'Purchasing', phone:'+84-24-1234567', mobile:'+84-90-123-4567', email:'a.nguyen@amtran.vn', category:'越南客戶', importance:'5', notes:'JAE產品潛在客戶', created:'2026-12-03'}
+  ];
+  save();
+}
+render();
+</script>
+</body>
+</html>
