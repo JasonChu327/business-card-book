@@ -4,417 +4,1027 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="名片簿">
+<meta name="application-name" content="名片簿">
 <meta name="theme-color" content="#1F4E79">
+<meta name="format-detection" content="telephone=no">
 <title>名片簿</title>
-<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' fill='%231F4E79'/%3E%3Ctext x='90' y='110' font-size='80' text-anchor='middle' fill='white'%3E📇%3C/text%3E%3C/svg%3E">
-<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<link rel="apple-touch-icon" id="appleIcon" sizes="180x180" href="data:image/png;base64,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">
+<link rel="apple-touch-icon-precomposed" sizes="180x180" href="data:image/png;base64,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">
+<link rel="icon" type="image/png" sizes="192x192" href="data:image/png;base64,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">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='36' fill='%231F4E79'/%3E%3Crect x='25' y='43' width='130' height='94' rx='9' fill='white'/%3E%3Ccircle cx='56' cy='77' r='12' fill='%232E75B6'/%3E%3Cpath d='M36 112a20 20 0 0 1 40 0z' fill='%232E75B6'/%3E%3Crect x='85' y='68' width='56' height='6' rx='3' fill='%231F4E79'/%3E%3Crect x='85' y='84' width='56' height='6' rx='3' fill='%239DB8D2'/%3E%3Crect x='85' y='100' width='34' height='6' rx='3' fill='%239DB8D2'/%3E%3Crect x='25' y='131' width='130' height='6' fill='%23C47A5A'/%3E%3C/svg%3E">
+<link rel="manifest" id="manifestLink">
 <style>
-:root { --primary: #1F4E79; --secondary: #2E75B6; --bg: #f8f9fa; --card: #ffffff; --accent: #c47a5a; }
-* { box-sizing: border-box; }
-body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif; margin: 0; background: var(--bg); color: #333; }
-header { background: var(--primary); color: white; padding: 1.5rem; text-align: center; }
-header h1 { margin: 0; font-size: 1.8rem; }
-.container { max-width: 900px; margin: 0 auto; padding: 1rem; }
-.search-bar { margin: 1rem 0; display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
-.filters { display: flex; gap: 0.5rem; margin: 0.5rem 0; flex-wrap: wrap; }
-.filters select, .filters input { width: auto; min-width: 120px; }
-.date-tag { background: #fff3cd; color: #856404; }
-input, select, textarea { padding: 0.6rem; border: 1px solid #ddd; border-radius: 6px; font-size: 1rem; width: 100%; }
-button { background: var(--primary); color: white; border: none; padding: 0.7rem 1.2rem; border-radius: 6px; cursor: pointer; font-size: 1rem; }
-button:hover { background: var(--secondary); }
-.btn-secondary { background: #6c757d; }
-.btn-ocr { background: #28a745; }
-.cards { display: grid; gap: 1rem; margin-top: 1rem; }
-.card { background: var(--card); border-radius: 10px; padding: 1.2rem; box-shadow: 0 2px 8px rgba(0,0,0,0.08); border-left: 4px solid var(--primary); }
-.card h3 { margin: 0 0 0.3rem; color: var(--primary); }
-.card .company { color: #666; font-size: 0.95rem; margin-bottom: 0.5rem; }
-.card .meta { font-size: 0.9rem; color: #555; line-height: 1.6; }
-.card .tags { margin-top: 0.5rem; }
-.tag { display: inline-block; background: #e3f2fd; color: var(--primary); padding: 0.2rem 0.6rem; border-radius: 12px; font-size: 0.8rem; margin-right: 0.3rem; }
-.importance-5 { border-left-color: #c00000; }
-.importance-4 { border-left-color: #e67e22; }
-.modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1000; }
-.modal-content { background: white; margin: 5% auto; padding: 1.5rem; border-radius: 12px; max-width: 500px; max-height: 85vh; overflow-y: auto; }
-.form-group { margin-bottom: 0.8rem; }
-.form-group label { display: block; margin-bottom: 0.3rem; font-weight: 600; font-size: 0.9rem; }
-.actions { display: flex; gap: 0.5rem; justify-content: flex-end; margin-top: 1rem; flex-wrap: wrap; }
-.empty { text-align: center; color: #888; padding: 3rem; }
-.ocr-section { background: #f1f8ff; border-radius: 8px; padding: 1rem; margin-bottom: 1rem; }
-.ocr-preview { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
-.ocr-preview img { max-width: 48%; border-radius: 6px; border: 1px solid #ddd; }
-.progress { font-size: 0.9rem; color: #1F4E79; margin-top: 0.5rem; }
+:root{--primary:#1F4E79;--secondary:#2E75B6;--bg:#f3f5f8;--card:#fff;--accent:#c47a5a;--danger:#c0392b;--ok:#1e8e4e;--muted:#6b7280;--safe-top:env(safe-area-inset-top,0px);--safe-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;background:var(--bg);color:#222;padding-bottom:calc(80px + var(--safe-bottom));-webkit-text-size-adjust:100%}
+header{background:var(--primary);color:#fff;padding:calc(14px + var(--safe-top)) 16px 14px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:50}
+header h1{margin:0;font-size:1.35rem;letter-spacing:.05em}
+header .count{font-size:.85rem;opacity:.85}
+.container{max-width:960px;margin:0 auto;padding:12px}
+.panel{background:#fff;border-radius:12px;padding:12px;box-shadow:0 1px 4px rgba(0,0,0,.06);margin-bottom:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row>*{flex:1 1 140px;min-width:0}
+input,select,textarea{padding:10px;border:1px solid #d1d5db;border-radius:8px;font-size:16px;width:100%;background:#fff;color:#222;font-family:inherit}
+textarea{resize:vertical;min-height:70px}
+input:focus,select:focus,textarea:focus{outline:2px solid #9dc0e0;border-color:var(--secondary)}
+label{font-weight:600;font-size:.88rem;color:#374151}
+button{background:var(--primary);color:#fff;border:none;padding:10px 14px;border-radius:8px;cursor:pointer;font-size:.95rem;font-family:inherit}
+button:active{opacity:.85}
+button:disabled{opacity:.55;cursor:not-allowed}
+.btn-secondary{background:#6b7280}
+.btn-light{background:#e8eef5;color:var(--primary)}
+.btn-ocr{background:var(--ok)}
+.btn-danger{background:var(--danger)}
+.btn-sm{padding:6px 10px;font-size:.85rem}
+.filters-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.filters-grid .full{grid-column:1/-1}
+.date-range{display:flex;gap:6px;align-items:center}
+.date-range span{color:var(--muted);font-size:.85rem}
+.small{font-size:.8rem;color:var(--muted)}
+.cards{display:grid;gap:10px;grid-template-columns:1fr}
+@media(min-width:700px){.cards{grid-template-columns:1fr 1fr}}
+.card{background:var(--card);border-radius:12px;padding:12px;box-shadow:0 1px 4px rgba(0,0,0,.07);border-left:5px solid var(--primary);display:flex;gap:10px}
+.card.importance-5{border-left-color:#c00000}
+.card.importance-4{border-left-color:#e67e22}
+.card.importance-2,.card.importance-1{border-left-color:#9ca3af}
+.card .thumb{width:84px;height:52px;object-fit:cover;border-radius:6px;border:1px solid #e5e7eb;flex:none;background:#f3f4f6}
+.card .body{flex:1;min-width:0}
+.card h3{margin:0;color:var(--primary);font-size:1.1rem;word-break:break-word}
+.card .company{color:#555;font-size:.92rem;margin:2px 0 4px;word-break:break-word}
+.card .meta{font-size:.88rem;color:#444;line-height:1.55;word-break:break-all}
+.card .meta a{color:var(--secondary);text-decoration:none}
+.card .tags{margin-top:6px;display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.tag{display:inline-block;background:#e3f2fd;color:var(--primary);padding:2px 8px;border-radius:12px;font-size:.76rem}
+.tag.date{background:#fff3cd;color:#856404}
+.stars{color:#f0a500;font-size:.85rem;letter-spacing:1px}
+.card .ops{display:flex;gap:6px;margin-top:8px}
+.empty{text-align:center;color:#888;padding:40px 10px}
+.fab{position:fixed;right:16px;bottom:calc(18px + var(--safe-bottom));background:var(--accent);color:#fff;border-radius:28px;padding:14px 20px;font-size:1rem;box-shadow:0 4px 14px rgba(0,0,0,.25);z-index:60}
+.modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:1000;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.modal.open{display:block}
+.modal-content{background:#fff;margin:0 auto;padding:16px 16px calc(16px + var(--safe-bottom));max-width:620px;min-height:100%;}
+@media(min-width:700px){.modal-content{margin:3vh auto;border-radius:14px;min-height:0}}
+.modal h2{margin:0 0 10px;font-size:1.2rem;color:var(--primary);padding-top:var(--safe-top)}
+.form-group{margin-bottom:10px}
+.form-group label{display:block;margin-bottom:4px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.photo-box{border:1px dashed #b8c4d1;border-radius:10px;padding:8px;background:#fafbfc}
+.photo-box .preview{width:100%;aspect-ratio:16/9;object-fit:contain;background:#eef1f5;border-radius:6px;display:none}
+.photo-box.has .preview{display:block}
+.photo-box .ph{aspect-ratio:16/9;display:flex;align-items:center;justify-content:center;color:#9aa5b1;font-size:.85rem;background:#eef1f5;border-radius:6px}
+.photo-box.has .ph{display:none}
+.photo-box .btns{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.photo-box .btns button{flex:1;padding:8px 6px;font-size:.85rem}
+.req{color:var(--danger)}
+.progress-wrap{display:none;margin-top:8px}
+.progress-wrap.show{display:block}
+.progress{height:10px;background:#e5e7eb;border-radius:6px;overflow:hidden}
+.progress>div{height:100%;width:0;background:var(--ok);transition:width .2s}
+.msg{display:none;margin-top:8px;padding:10px;border-radius:8px;font-size:.88rem;white-space:pre-wrap;line-height:1.5}
+.msg.show{display:block}
+.msg.err{background:#fdecea;color:#8a1c13;border:1px solid #f5c2bd}
+.msg.ok{background:#e8f6ee;color:#17663a;border:1px solid #bfe3cd}
+.msg.warn{background:#fff8e1;color:#7a5b00;border:1px solid #f3e0a0}
+details{margin-top:8px}
+details pre{white-space:pre-wrap;word-break:break-word;background:#f6f8fa;padding:8px;border-radius:6px;font-size:.82rem;max-height:220px;overflow:auto}
+.actions{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(90px + var(--safe-bottom));background:#222;color:#fff;padding:10px 16px;border-radius:20px;font-size:.9rem;z-index:2000;display:none;max-width:90%;text-align:center}
+.toast.show{display:block}
+.hint{font-size:.8rem;color:var(--muted);margin-top:4px;line-height:1.45}
+.install{font-size:.82rem;background:#eef4fb;border-radius:8px;padding:8px 10px;margin-bottom:10px;color:#334155}
 </style>
 </head>
 <body>
 <header>
   <h1>📇 名片簿</h1>
-  <p>數位聯絡人管理系統 · 支援繁中/簡中/日文/越南文/英文 OCR</p>
+  <span class="count" id="countLabel"></span>
 </header>
 <div class="container">
-  <div class="search-bar">
-    <input type="text" id="search" placeholder="快速搜尋姓名、公司、電話、Email、備註..." autofocus>
-    <button onclick="clearSearch()" class="btn-secondary">清除</button>
-    <button onclick="openModal()">＋ 新增名片</button>
-    <button class="btn-ocr" onclick="openOCR()">📷 拍攝名片辨識</button>
-  </div>
-  <div class="filters">
-    <select id="sortBy" onchange="render()">
-      <option value="newest">建立日期：最新優先</option>
-      <option value="oldest">建立日期：最舊優先</option>
-      <option value="name">姓名排序</option>
-      <option value="importance">重要程度優先</option>
-    </select>
-    <select id="categoryFilter" onchange="render()">
-      <option value="">全部分類</option>
-      <option>客戶</option><option>供應商</option><option>合作夥伴</option>
-      <option>越南客戶</option><option>台灣客戶</option><option>內部同事</option><option>其他</option>
-    </select>
-    <input type="date" id="dateFrom" onchange="render()" title="建立日期起">
-    <input type="date" id="dateTo" onchange="render()" title="建立日期迄">
-  </div>
-  <div id="cards" class="cards"></div>
-</div>
-
-<!-- OCR Modal -->
-<div id="ocrModal" class="modal">
-  <div class="modal-content">
-    <h2>拍攝名片正反面</h2>
-    <div class="ocr-section">
-      <div class="form-group">
-        <label>正面</label>
-        <input type="file" id="frontImg" accept="image/*" capture="environment">
+  <div class="panel">
+    <input type="search" id="q" placeholder="🔍 快速搜尋：姓名／公司／電話／手機／Email／備註" autocomplete="off">
+    <div class="filters-grid">
+      <div>
+        <label for="fCategory">分類篩選</label>
+        <select id="fCategory"><option value="">全部分類</option></select>
       </div>
-      <div class="form-group">
-        <label>反面（可選）</label>
-        <input type="file" id="backImg" accept="image/*" capture="environment">
-      </div>
-      <div class="form-group">
-        <label>辨識語言（建議先選較少語言，較穩定）</label>
-        <select id="ocrLang">
-          <option value="chi_tra+eng">繁體中文 + 英文（推薦）</option>
-          <option value="chi_sim+eng">簡體中文 + 英文</option>
-          <option value="jpn+eng">日文 + 英文</option>
-          <option value="vie+eng">越南文 + 英文</option>
-          <option value="chi_tra+chi_sim+eng">繁中 + 簡中 + 英文</option>
-          <option value="chi_tra+chi_sim+jpn+vie+eng">全部語言（較慢，可能失敗）</option>
+      <div>
+        <label for="fSort">排序</label>
+        <select id="fSort">
+          <option value="newest">最新</option>
+          <option value="oldest">最舊</option>
+          <option value="name">姓名</option>
+          <option value="importance">重要度</option>
         </select>
       </div>
-      <div class="ocr-preview" id="preview"></div>
-      <div class="progress" id="ocrProgress"></div>
-    </div>
-    <div class="actions">
-      <button type="button" class="btn-secondary" onclick="closeOCR()">取消</button>
-      <button class="btn-ocr" onclick="runOCR()">開始辨識</button>
+      <div class="full">
+        <label>建立日期區間</label>
+        <div class="date-range">
+          <input type="date" id="fFrom" aria-label="起始日期">
+          <span>至</span>
+          <input type="date" id="fTo" aria-label="結束日期">
+        </div>
+      </div>
+      <div class="full row">
+        <button type="button" class="btn-light" id="btnReset">重設篩選</button>
+      </div>
     </div>
   </div>
+  <div class="cards" id="cards"></div>
+  <div class="empty" id="empty" style="display:none">尚無符合的名片。<br>點右下角「＋ 新增名片」開始建立。</div>
 </div>
+<button type="button" class="fab" id="btnAdd">＋ 新增名片</button>
+<div class="toast" id="toast"></div>
 
-<!-- Edit Modal -->
-<div id="modal" class="modal">
+<div class="modal" id="modal" role="dialog" aria-modal="true">
   <div class="modal-content">
     <h2 id="modalTitle">新增名片</h2>
-    <form id="cardForm">
-      <div class="form-group"><label>姓名 *</label><input type="text" id="name" required></div>
-      <div class="form-group"><label>公司</label><input type="text" id="company"></div>
-      <div class="form-group"><label>職稱</label><input type="text" id="title"></div>
-      <div class="form-group"><label>電話</label><input type="text" id="phone"></div>
-      <div class="form-group"><label>手機</label><input type="text" id="mobile"></div>
-      <div class="form-group"><label>Email</label><input type="email" id="email"></div>
-      <div class="form-group"><label>地址</label><input type="text" id="address"></div>
-      <div class="form-group"><label>網站</label><input type="text" id="website"></div>
-      <div class="form-group"><label>分類</label>
+    <div class="install" id="installHint">📱 加入主畫面：iPhone 用 Safari 點「分享」→「加入主畫面」；Android 用 Chrome 選單 →「安裝應用程式／加到主畫面」，即可像 App 一樣全螢幕開啟。</div>
+
+    <div class="grid2">
+      <div class="photo-box" id="boxFront">
+        <label>正面 <span class="req">（必填）</span></label>
+        <img class="preview" id="prevFront" alt="正面預覽">
+        <div class="ph">尚未選擇正面照片</div>
+        <div class="btns">
+          <button type="button" class="btn-light" data-pick="front" data-src="camera">📷 拍照</button>
+          <button type="button" class="btn-light" data-pick="front" data-src="album">🖼️ 相簿</button>
+        </div>
+        <div class="btns">
+          <button type="button" class="btn-secondary btn-sm" data-clear="front">清除</button>
+        </div>
+      </div>
+      <div class="photo-box" id="boxBack">
+        <label>反面 <span class="small">（選填）</span></label>
+        <img class="preview" id="prevBack" alt="反面預覽">
+        <div class="ph">尚未選擇反面照片</div>
+        <div class="btns">
+          <button type="button" class="btn-light" data-pick="back" data-src="camera">📷 拍照</button>
+          <button type="button" class="btn-light" data-pick="back" data-src="album">🖼️ 相簿</button>
+        </div>
+        <div class="btns">
+          <button type="button" class="btn-secondary btn-sm" data-clear="back">清除</button>
+        </div>
+      </div>
+    </div>
+    <input type="file" id="fileCamera" accept="image/*" capture="environment" hidden>
+    <input type="file" id="fileAlbum" accept="image/*" hidden>
+
+    <div class="form-group" style="margin-top:10px">
+      <label for="ocrLang">OCR 辨識語言</label>
+      <select id="ocrLang">
+        <option value="chi_tra+eng" selected>繁中＋英文（預設）</option>
+        <option value="chi_sim+eng">簡中＋英文</option>
+        <option value="jpn+eng">日文＋英文</option>
+        <option value="vie+eng">越南文＋英文</option>
+        <option value="chi_tra+chi_sim+eng">繁中＋簡中＋英文</option>
+        <option value="chi_tra+chi_sim+jpn+vie+eng">全部語言</option>
+      </select>
+      <div class="hint" id="langHint">預設只載入「繁中＋英文」；按下辨識時才下載語言模型，避免手機記憶體不足。</div>
+    </div>
+    <button type="button" class="btn-ocr" id="btnOcr" style="width:100%">🔎 開始 OCR 辨識並自動填入</button>
+    <div class="progress-wrap" id="progWrap">
+      <div class="progress"><div id="progBar"></div></div>
+      <div class="small" id="progText">準備中…</div>
+    </div>
+    <div class="msg" id="ocrMsg"></div>
+    <details id="rawWrap" style="display:none">
+      <summary>OCR 原始辨識文字</summary>
+      <pre id="rawText"></pre>
+    </details>
+
+    <hr style="border:none;border-top:1px solid #eee;margin:14px 0">
+    <div class="form-group"><label for="name">姓名 <span class="req">*</span></label><input id="name" autocomplete="off"></div>
+    <div class="form-group"><label for="company">公司</label><input id="company" autocomplete="off"></div>
+    <div class="form-group"><label for="title">職稱</label><input id="title" autocomplete="off"></div>
+    <div class="grid2">
+      <div class="form-group"><label for="phone">電話</label><input id="phone" type="tel" autocomplete="off"></div>
+      <div class="form-group"><label for="mobile">手機</label><input id="mobile" type="tel" autocomplete="off"></div>
+    </div>
+    <div class="form-group"><label for="email">Email</label><input id="email" type="email" autocomplete="off" autocapitalize="off"></div>
+    <div class="form-group"><label for="website">網址</label><input id="website" type="url" autocomplete="off" autocapitalize="off"></div>
+    <div class="form-group"><label for="address">地址</label><input id="address" autocomplete="off"></div>
+    <div class="grid2">
+      <div class="form-group"><label for="category">分類</label>
         <select id="category">
-          <option>客戶</option><option>供應商</option><option>合作夥伴</option>
-          <option>越南客戶</option><option>台灣客戶</option><option>內部同事</option><option>其他</option>
+          <option>客戶</option><option>廠商</option><option>合作夥伴</option><option>同事</option><option>其他</option>
         </select>
       </div>
-      <div class="form-group"><label>重要程度</label>
+      <div class="form-group"><label for="importance">重要度</label>
         <select id="importance">
-          <option value="1">1 - 一般</option><option value="2">2</option><option value="3">3</option>
-          <option value="4">4</option><option value="5" selected>5 - 非常重要</option>
+          <option value="5">★★★★★ 5</option><option value="4">★★★★☆ 4</option><option value="3" selected>★★★☆☆ 3</option><option value="2">★★☆☆☆ 2</option><option value="1">★☆☆☆☆ 1</option>
         </select>
       </div>
-      <div class="form-group"><label>建立日期</label><input type="date" id="created"></div>
-      <div class="form-group"><label>備註（含原始辨識文字）</label><textarea id="notes" rows="4"></textarea></div>
-      <div class="actions">
-        <button type="button" class="btn-secondary" onclick="closeModal()">取消</button>
-        <button type="submit">儲存</button>
-      </div>
-    </form>
+    </div>
+    <div class="form-group"><label for="notes">備註</label><textarea id="notes"></textarea></div>
+    <div class="small" id="createdInfo"></div>
+    <div class="msg" id="formMsg"></div>
+    <div class="actions">
+      <button type="button" class="btn-danger" id="btnDelete" style="display:none;margin-right:auto">刪除</button>
+      <button type="button" class="btn-secondary" id="btnCancel">取消</button>
+      <button type="button" id="btnSave">儲存</button>
+    </div>
   </div>
 </div>
 
 <script>
-let cards = JSON.parse(localStorage.getItem('businessCards') || '[]');
-let editingId = null;
+(function(){
+'use strict';
 
-function save() { localStorage.setItem('businessCards', JSON.stringify(cards)); render(); }
-
-function render() {
-  const filter = document.getElementById('search').value.trim();
-  const sortBy = document.getElementById('sortBy').value;
-  const catFilter = document.getElementById('categoryFilter').value;
-  const dateFrom = document.getElementById('dateFrom').value;
-  const dateTo = document.getElementById('dateTo').value;
-
-  let filtered = cards.filter(c => {
-    if (filter && !Object.values(c).some(v => String(v).toLowerCase().includes(filter.toLowerCase()))) return false;
-    if (catFilter && c.category !== catFilter) return false;
-    if (dateFrom && c.created < dateFrom) return false;
-    if (dateTo && c.created > dateTo) return false;
-    return true;
-  });
-
-  filtered.sort((a, b) => {
-    if (sortBy === 'newest') return (b.created || '').localeCompare(a.created || '');
-    if (sortBy === 'oldest') return (a.created || '').localeCompare(b.created || '');
-    if (sortBy === 'name') return (a.name || '').localeCompare(b.name || '', 'zh-TW');
-    if (sortBy === 'importance') return (b.importance || 0) - (a.importance || 0);
-    return 0;
-  });
-
-  const container = document.getElementById('cards');
-  if (filtered.length === 0) {
-    container.innerHTML = '<div class="empty">找不到符合條件的名片<br>試試清除篩選或新增名片</div>';
-    return;
-  }
-  container.innerHTML = filtered.map(c => `
-    <div class="card importance-${c.importance || 3}">
-      <h3>${c.name || '未命名'}</h3>
-      <div class="company">${c.company || ''} ${c.title ? '· ' + c.title : ''}</div>
-      <div class="meta">
-        ${c.phone ? '📞 ' + c.phone + '<br>' : ''}
-        ${c.mobile ? '📱 ' + c.mobile + '<br>' : ''}
-        ${c.email ? '✉️ ' + c.email + '<br>' : ''}
-        ${c.address ? '📍 ' + c.address + '<br>' : ''}
-        ${c.notes ? '📝 ' + c.notes.substring(0, 80) + (c.notes.length > 80 ? '...' : '') : ''}
-      </div>
-      <div class="tags">
-        <span class="tag">${c.category || '未分類'}</span>
-        <span class="tag">重要度 ${c.importance || '-'}</span>
-        <span class="tag date-tag">建立：${c.created || '未知'}</span>
-      </div>
-      <div style="margin-top:0.8rem;text-align:right">
-        <button onclick="editCard('${c.id}')" style="padding:0.4rem 0.8rem;font-size:0.85rem">編輯</button>
-        <button onclick="deleteCard('${c.id}')" style="padding:0.4rem 0.8rem;font-size:0.85rem;background:#dc3545">刪除</button>
-      </div>
-    </div>
-  `).join('');
-}
-
-function clearSearch() {
-  document.getElementById('search').value = '';
-  document.getElementById('categoryFilter').value = '';
-  document.getElementById('dateFrom').value = '';
-  document.getElementById('dateTo').value = '';
-  document.getElementById('sortBy').value = 'newest';
-  render();
-}
-
-document.getElementById('search').oninput = function() { render(); };
-
-function openModal(id = null) {
-  editingId = id;
-  document.getElementById('modalTitle').textContent = id ? '編輯名片' : '新增名片';
-  const form = document.getElementById('cardForm');
-  form.reset();
-  if (id) {
-    const c = cards.find(x => x.id === id);
-    if (c) {
-      Object.keys(c).forEach(k => {
-        const el = document.getElementById(k);
-        if (el) el.value = c[k];
-      });
+/* ===================== PWA：manifest 與圖示 ===================== */
+var ICON_192 = "data:image/png;base64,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";
+var ICON_512 = "data:image/png;base64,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";
+function setupPWA(){
+  try{
+    var manifest = {
+      name: "名片簿", short_name: "名片簿", description: "名片拍照 OCR 辨識與管理",
+      start_url: location.href.split('#')[0], scope: "./", display: "standalone", orientation: "portrait",
+      theme_color: "#1F4E79", background_color: "#f3f5f8", lang: "zh-TW",
+      icons: [
+        { src: ICON_192, sizes: "192x192", type: "image/png", purpose: "any" },
+        { src: ICON_512, sizes: "512x512", type: "image/png", purpose: "any" },
+        { src: ICON_512, sizes: "512x512", type: "image/png", purpose: "maskable" }
+      ]
+    };
+    var json = JSON.stringify(manifest);
+    var href;
+    try { href = URL.createObjectURL(new Blob([json], {type:'application/manifest+json'})); }
+    catch(e){ href = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(json); }
+    document.getElementById('manifestLink').setAttribute('href', href);
+  }catch(e){ console.warn('manifest', e); }
+  // 以 canvas 重新產生清晰的 PNG 主畫面圖示
+  try{
+    var c = document.createElement('canvas'); c.width = 180; c.height = 180;
+    var x = c.getContext('2d'); var s = 180;
+    x.fillStyle = '#1F4E79'; x.fillRect(0,0,s,s);
+    x.fillStyle = '#fff'; roundRect(x, 25, 43, 130, 94, 9); x.fill();
+    x.fillStyle = '#2E75B6'; x.beginPath(); x.arc(56, 77, 12, 0, Math.PI*2); x.fill();
+    x.beginPath(); x.arc(56, 116, 20, Math.PI, 0); x.closePath(); x.fill();
+    x.fillStyle = '#1F4E79'; roundRect(x, 85, 68, 56, 6, 3); x.fill();
+    x.fillStyle = '#9DB8D2'; roundRect(x, 85, 84, 56, 6, 3); x.fill(); roundRect(x, 85, 100, 34, 6, 3); x.fill();
+    x.fillStyle = '#C47A5A'; x.fillRect(25, 131, 130, 6);
+    var png = c.toDataURL('image/png');
+    if (png && png.indexOf('data:image/png') === 0) {
+      document.getElementById('appleIcon').setAttribute('href', png);
     }
-  } else {
-    document.getElementById('created').value = new Date().toISOString().split('T')[0];
-  }
-  document.getElementById('modal').style.display = 'block';
+  }catch(e){ console.warn('icon', e); }
 }
+function roundRect(x,a,b,w,h,r){x.beginPath();x.moveTo(a+r,b);x.arcTo(a+w,b,a+w,b+h,r);x.arcTo(a+w,b+h,a,b+h,r);x.arcTo(a,b+h,a,b,r);x.arcTo(a,b,a+w,b,r);x.closePath();}
 
-function closeModal() { document.getElementById('modal').style.display = 'none'; editingId = null; }
+/* ===================== 工具 ===================== */
+var $ = function(id){ return document.getElementById(id); };
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(ch){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]; }); }
+function pad(n){ return (n < 10 ? '0' : '') + n; }
+function todayLocal(){ var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()); }
+function toast(t, ms){ var el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(function(){ el.classList.remove('show'); }, ms || 2600); }
+function showMsg(id, type, text){ var el = $(id); el.className = 'msg show ' + type; el.textContent = text; }
+function hideMsg(id){ $(id).className = 'msg'; $(id).textContent = ''; }
 
-function editCard(id) { openModal(id); }
-
-function deleteCard(id) {
-  if (confirm('確定要刪除這張名片嗎？')) {
-    cards = cards.filter(c => c.id !== id);
-    save();
-  }
-}
-
-document.getElementById('cardForm').onsubmit = function(e) {
-  e.preventDefault();
-  const data = {
-    id: editingId || Date.now().toString(),
-    name: document.getElementById('name').value,
-    company: document.getElementById('company').value,
-    title: document.getElementById('title').value,
-    phone: document.getElementById('phone').value,
-    mobile: document.getElementById('mobile').value,
-    email: document.getElementById('email').value,
-    address: document.getElementById('address').value,
-    website: document.getElementById('website').value,
-    category: document.getElementById('category').value,
-    importance: document.getElementById('importance').value,
-    notes: document.getElementById('notes').value,
-    created: editingId ? cards.find(c => c.id === editingId)?.created : (document.getElementById('created').value || new Date().toISOString().split('T')[0])
+/* ===================== 資料儲存 ===================== */
+var KEY = 'businessCards';
+var cards = [];
+function normalizeCard(c){
+  c = c || {};
+  var out = {
+    id: String(c.id || (Date.now() + Math.random().toString(36).slice(2, 7))),
+    name: c.name || '', company: c.company || '', title: c.title || '',
+    phone: c.phone || '', mobile: c.mobile || '', email: c.email || '',
+    website: c.website || c.url || '', address: c.address || '', notes: c.notes || '',
+    category: c.category || '其他',
+    importance: String(Math.min(5, Math.max(1, parseInt(c.importance, 10) || 3))),
+    front: c.front || c.frontImg || '', back: c.back || c.backImg || '',
+    created: c.created || '', createdAt: c.createdAt || 0
   };
-  if (editingId) {
-    const idx = cards.findIndex(c => c.id === editingId);
-    cards[idx] = data;
-  } else {
-    cards.push(data);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(out.created)) {
+    var d = out.created ? new Date(out.created) : (out.createdAt ? new Date(out.createdAt) : null);
+    out.created = (d && !isNaN(d)) ? (d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate())) : todayLocal();
   }
-  save();
-  closeModal();
-};
-
-// OCR Functions
-function openOCR() {
-  document.getElementById('ocrModal').style.display = 'block';
-  document.getElementById('preview').innerHTML = '';
-  document.getElementById('ocrProgress').textContent = '';
-  document.getElementById('frontImg').value = '';
-  document.getElementById('backImg').value = '';
+  if (!out.createdAt) { var t = new Date(out.created + 'T00:00:00').getTime(); out.createdAt = isNaN(t) ? Date.now() : t; }
+  return out;
 }
-
-function closeOCR() { document.getElementById('ocrModal').style.display = 'none'; }
-
-document.getElementById('frontImg').onchange = function(e) { previewImage(e, 'front'); };
-document.getElementById('backImg').onchange = function(e) { previewImage(e, 'back'); };
-
-function previewImage(e, side) {
-  const file = e.target.files[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = function(ev) {
-    const img = document.createElement('img');
-    img.src = ev.target.result;
-    img.dataset.side = side;
-    const preview = document.getElementById('preview');
-    const existing = preview.querySelector(`img[data-side="${side}"]`);
-    if (existing) existing.remove();
-    preview.appendChild(img);
-  };
-  reader.readAsDataURL(file);
+function loadCards(){
+  try{
+    var raw = localStorage.getItem(KEY);
+    var arr = raw ? JSON.parse(raw) : [];
+    cards = Array.isArray(arr) ? arr.map(normalizeCard) : [];
+  }catch(e){ cards = []; console.warn('load', e); }
 }
-
-async function runOCR() {
-  const frontFile = document.getElementById('frontImg').files[0];
-  const backFile = document.getElementById('backImg').files[0];
-  if (!frontFile && !backFile) {
-    alert('請至少拍攝正面');
-    return;
-  }
-
-  const lang = document.getElementById('ocrLang').value;
-  const progress = document.getElementById('ocrProgress');
-  progress.textContent = '正在載入辨識引擎（' + lang + '）...';
-
-  try {
-    const { createWorker } = Tesseract;
-    const worker = await createWorker(lang, 1, {
-      logger: m => {
-        if (m.status === 'recognizing text') {
-          progress.textContent = `辨識中... ${Math.round(m.progress * 100)}%`;
-        } else if (m.status) {
-          progress.textContent = m.status + '...';
+function isQuotaError(e){
+  return e && (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED' || e.code === 22 || e.code === 1014);
+}
+// 回傳 {ok, droppedImages, error}
+function saveCards(list, changedId){
+  try{
+    localStorage.setItem(KEY, JSON.stringify(list));
+    return { ok: true, droppedImages: false };
+  }catch(e){
+    if (isQuotaError(e)) {
+      try{
+        // 先只放棄本次儲存這張名片的照片，保留其他名片的照片
+        if (changedId) {
+          try{
+            var slim1 = list.map(function(c){ var o = {}; for (var k in c) o[k] = c[k]; if (c.id === changedId) { o.front = ''; o.back = ''; } return o; });
+            localStorage.setItem(KEY, JSON.stringify(slim1));
+            return { ok: true, droppedImages: true };
+          }catch(e1){ if (!isQuotaError(e1)) return { ok: false, error: e1 }; }
         }
-      }
-    });
-
-    let fullText = '';
-
-    if (frontFile) {
-      progress.textContent = '辨識正面...';
-      const { data: { text } } = await worker.recognize(frontFile);
-      fullText += '【正面】\n' + text + '\n\n';
+        var slim = list.map(function(c){ var o = {}; for (var k in c) o[k] = c[k]; o.front = ''; o.back = ''; return o; });
+        localStorage.setItem(KEY, JSON.stringify(slim));
+        return { ok: true, droppedImages: 'all' };
+      }catch(e2){ return { ok: false, error: e2 }; }
     }
-    if (backFile) {
-      progress.textContent = '辨識反面...';
-      const { data: { text } } = await worker.recognize(backFile);
-      fullText += '【反面】\n' + text + '\n';
-    }
-
-    await worker.terminate();
-
-    progress.textContent = '辨識完成，正在解析...';
-    parseAndFill(fullText);
-    closeOCR();
-    openModal();
-  } catch (err) {
-    console.error(err);
-    progress.textContent = '辨識失敗：' + (err.message || err);
-    alert('辨識失敗。建議：\n1. 先選擇「繁體中文 + 英文」再試\n2. 確認網路穩定（第一次會下載語言包）\n3. 照片光線充足、名片清晰\n\n錯誤：' + (err.message || err));
+    return { ok: false, error: e };
   }
 }
 
-function parseAndFill(text) {
-  document.getElementById('cardForm').reset();
-  document.getElementById('notes').value = text;
+/* ===================== 清單：搜尋／篩選／排序 ===================== */
+var BASE_CATS = ['客戶','廠商','合作夥伴','同事','其他'];
+function refreshCategoryFilter(){
+  var sel = $('fCategory'), cur = sel.value;
+  var cats = BASE_CATS.slice();
+  cards.forEach(function(c){ if (c.category && cats.indexOf(c.category) < 0) cats.push(c.category); });
+  sel.innerHTML = '<option value="">全部分類</option>' + cats.map(function(k){ return '<option value="' + esc(k) + '">' + esc(k) + '</option>'; }).join('');
+  sel.value = cur;
+  var cs = $('category'), cur2 = cs.value;
+  cs.innerHTML = cats.map(function(k){ return '<option>' + esc(k) + '</option>'; }).join('');
+  if (cur2) cs.value = cur2;
+}
+function digits(s){ return String(s || '').replace(/\D/g, ''); }
+function filtered(){
+  var q = $('q').value.trim().toLowerCase();
+  var qd = digits(q);
+  var cat = $('fCategory').value, from = $('fFrom').value, to = $('fTo').value, sort = $('fSort').value;
+  var list = cards.filter(function(c){
+    if (cat && c.category !== cat) return false;
+    if (from && c.created < from) return false;
+    if (to && c.created > to) return false;
+    if (!q) return true;
+    var hay = [c.name, c.company, c.phone, c.mobile, c.email, c.notes].join(' ').toLowerCase();
+    if (hay.indexOf(q) >= 0) return true;
+    if (qd.length >= 3 && (digits(c.phone).indexOf(qd) >= 0 || digits(c.mobile).indexOf(qd) >= 0)) return true;
+    return false;
+  });
+  var byName = function(a, b){ return String(a.name).localeCompare(String(b.name), 'zh-Hant'); };
+  list.sort(function(a, b){
+    if (sort === 'oldest') return (a.createdAt - b.createdAt) || a.created.localeCompare(b.created);
+    if (sort === 'name') return byName(a, b);
+    if (sort === 'importance') return (parseInt(b.importance,10) - parseInt(a.importance,10)) || (b.createdAt - a.createdAt);
+    return (b.createdAt - a.createdAt) || b.created.localeCompare(a.created);
+  });
+  return list;
+}
+function stars(n){ n = parseInt(n,10) || 0; var s = ''; for (var i = 1; i <= 5; i++) s += i <= n ? '★' : '☆'; return s; }
+function render(){
+  refreshCategoryFilter();
+  var list = filtered();
+  $('countLabel').textContent = list.length === cards.length ? ('共 ' + cards.length + ' 張') : (list.length + ' / ' + cards.length + ' 張');
+  var box = $('cards');
+  $('empty').style.display = list.length ? 'none' : 'block';
+  box.innerHTML = list.map(function(c){
+    var meta = [];
+    if (c.phone) meta.push('☎️ <a href="tel:' + esc(c.phone.replace(/[^\d+#*,;]/g,'')) + '">' + esc(c.phone) + '</a>');
+    if (c.mobile) meta.push('📱 <a href="tel:' + esc(c.mobile.replace(/[^\d+#*,;]/g,'')) + '">' + esc(c.mobile) + '</a>');
+    if (c.email) meta.push('✉️ <a href="mailto:' + esc(c.email) + '">' + esc(c.email) + '</a>');
+    if (c.website) { var w = c.website; var href = /^https?:\/\//i.test(w) ? w : 'https://' + w; meta.push('🌐 <a href="' + esc(href) + '" target="_blank" rel="noopener">' + esc(w) + '</a>'); }
+    if (c.address) meta.push('📍 ' + esc(c.address));
+    if (c.notes) meta.push('📝 ' + esc(c.notes.length > 80 ? c.notes.slice(0, 80) + '…' : c.notes));
+    return '<div class="card importance-' + esc(c.importance) + '" data-id="' + esc(c.id) + '">' +
+      (c.front ? '<img class="thumb" src="' + esc(c.front) + '" alt="名片正面">' : '') +
+      '<div class="body"><h3>' + esc(c.name || '（未填姓名）') + '</h3>' +
+      '<div class="company">' + esc([c.company, c.title].filter(Boolean).join('｜')) + '</div>' +
+      '<div class="meta">' + meta.join('<br>') + '</div>' +
+      '<div class="tags"><span class="tag">' + esc(c.category) + '</span><span class="stars">' + stars(c.importance) + '</span><span class="tag date">建立：' + esc(c.created) + '</span></div>' +
+      '<div class="ops"><button type="button" class="btn-light btn-sm" data-edit="' + esc(c.id) + '">編輯</button><button type="button" class="btn-secondary btn-sm" data-del="' + esc(c.id) + '">刪除</button></div>' +
+      '</div></div>';
+  }).join('');
+}
 
-  const lines = text.split('\n').map(l => l.trim()).filter(l => l);
+/* ===================== 圖片：canvas 前處理 ===================== */
+var MAX_EDGE = 1600;
+function decodeImage(file){
+  return new Promise(function(resolve, reject){
+    var url = URL.createObjectURL(file);
+    var img = new Image();
+    img.onload = function(){ resolve({ img: img, url: url, w: img.naturalWidth, h: img.naturalHeight }); };
+    img.onerror = function(){
+      if (window.createImageBitmap) {
+        createImageBitmap(file).then(function(bmp){ resolve({ img: bmp, url: url, w: bmp.width, h: bmp.height }); })
+          .catch(function(){ URL.revokeObjectURL(url); reject(new Error('decode')); });
+      } else { URL.revokeObjectURL(url); reject(new Error('decode')); }
+    };
+    img.src = url;
+  });
+}
+function drawToCanvas(src, w, h, maxEdge){
+  var scale = Math.min(1, maxEdge / Math.max(w, h));
+  var cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
+  var c = document.createElement('canvas'); c.width = cw; c.height = ch;
+  var ctx = c.getContext('2d');
+  if (!ctx) throw new Error('canvas');
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, cw, ch);
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(src, 0, 0, cw, ch);
+  return c;
+}
+// File -> 乾淨 JPEG base64（最長邊 maxEdge）
+function fileToJpeg(file, maxEdge, quality){
+  return decodeImage(file).then(function(d){
+    try{
+      if (!d.w || !d.h) throw new Error('decode');
+      var c = drawToCanvas(d.img, d.w, d.h, maxEdge);
+      var url = c.toDataURL('image/jpeg', quality);
+      c.width = 0; c.height = 0;
+      if (d.img.close) d.img.close();
+      URL.revokeObjectURL(d.url);
+      if (!url || url.indexOf('data:image/jpeg') !== 0 || url.length < 100) throw new Error('canvas');
+      return url;
+    }catch(e){ URL.revokeObjectURL(d.url); throw e; }
+  });
+}
+// 既有 dataURL 重新縮圖（儲存用縮圖）
+function shrinkDataUrl(dataUrl, maxEdge, quality){
+  return new Promise(function(resolve){
+    if (!dataUrl) return resolve('');
+    var img = new Image();
+    img.onload = function(){
+      try{ resolve(drawToCanvas(img, img.naturalWidth, img.naturalHeight, maxEdge).toDataURL('image/jpeg', quality)); }
+      catch(e){ resolve(''); }
+    };
+    img.onerror = function(){ resolve(''); };
+    img.src = dataUrl;
+  });
+}
 
-  const emailMatch = text.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
-  if (emailMatch) document.getElementById('email').value = emailMatch[0];
+/* ===================== 表單狀態 ===================== */
+var editingId = null;
+var photos = { front: '', back: '' };   // 乾淨 JPEG dataURL（OCR 解析度）
+var pickTarget = null;
+var FIELDS = ['name','company','title','phone','mobile','email','website','address','notes'];
 
-  const webMatch = text.match(/(www\.[^\s]+|https?:\/\/[^\s]+)/i);
-  if (webMatch) document.getElementById('website').value = webMatch[0];
+function setPhoto(side, dataUrl){
+  photos[side] = dataUrl || '';
+  var box = $(side === 'front' ? 'boxFront' : 'boxBack');
+  var prev = $(side === 'front' ? 'prevFront' : 'prevBack');
+  if (dataUrl) { prev.src = dataUrl; box.classList.add('has'); }
+  else { prev.removeAttribute('src'); box.classList.remove('has'); }
+}
+function openModal(id){
+  hideMsg('ocrMsg'); hideMsg('formMsg');
+  $('progWrap').classList.remove('show'); setProgress(0, '');
+  $('rawWrap').style.display = 'none'; $('rawText').textContent = '';
+  editingId = id || null;
+  var c = id ? cards.filter(function(x){ return x.id === id; })[0] : null;
+  $('modalTitle').textContent = c ? '編輯名片' : '新增名片';
+  $('btnDelete').style.display = c ? '' : 'none';
+  FIELDS.forEach(function(f){ $(f).value = c ? (c[f] || '') : ''; });
+  refreshCategoryFilter();
+  $('category').value = c ? c.category : '客戶';
+  if (!$('category').value) { $('category').value = '其他'; }
+  $('importance').value = c ? c.importance : '3';
+  setPhoto('front', c ? c.front : '');
+  setPhoto('back', c ? c.back : '');
+  $('createdInfo').textContent = c ? ('建立：' + c.created) : ('建立日期將自動記錄為：' + todayLocal());
+  $('modal').classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+function closeModal(){ $('modal').classList.remove('open'); document.body.style.overflow = ''; }
 
-  const phoneMatches = text.match(/(\+?\d{1,4}[-.\s]?)?\(?\d{2,4}\)?[-.\s]?\d{3,4}[-.\s]?\d{3,4}/g) || [];
-  const mobiles = [];
-  const phones = [];
-  phoneMatches.forEach(p => {
-    const clean = p.replace(/[^\d+]/g, '');
-    if (clean.length >= 10 && (clean.startsWith('09') || clean.startsWith('+8869') || clean.startsWith('84') || clean.length === 10 || clean.length === 11)) {
-      mobiles.push(p);
+function onFilePicked(input){
+  var file = input.files && input.files[0];
+  input.value = '';
+  if (!file || !pickTarget) return;
+  var side = pickTarget;
+  hideMsg('ocrMsg');
+  var type = (file.type || '').toLowerCase();
+  var isHeic = /hei[cf]/.test(type) || /\.hei[cf]$/i.test(file.name || '');
+  toast('處理圖片中…', 1200);
+  fileToJpeg(file, MAX_EDGE, 0.92).then(function(url){
+    setPhoto(side, url);
+  }).catch(function(e){
+    var msg;
+    if (isHeic) {
+      msg = '無法讀取這張 HEIC/HEIF 照片（' + (file.name || '未知檔名') + '）。\n建議：\n• iPhone：設定 → 相機 → 格式 → 選「相容性最佳」，之後拍照即為 JPEG\n• 或先將照片轉存／截圖成 JPEG、PNG 再從相簿選擇\n• 也可以直接用「📷 拍照」重新拍攝';
+    } else if (e && e.message === 'canvas') {
+      msg = '圖片轉換失敗（canvas 無法處理）。\n建議：改用較小的照片，或重新拍照後再試。';
     } else {
-      phones.push(p);
+      msg = '圖片解碼失敗' + (type ? '（格式：' + type + '）' : '') + '。\n建議：請使用 JPEG 或 PNG 圖片；若是 HEIC 請轉成 JPEG 後再選取。';
+    }
+    showMsg('ocrMsg', 'err', msg);
+  });
+}
+
+/* ===================== Tesseract.js：多 CDN 備援 ===================== */
+var CDN = [
+  { name: 'jsDelivr', lib: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js', worker: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js', core: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1' },
+  { name: 'unpkg', lib: 'https://unpkg.com/tesseract.js@5.1.1/dist/tesseract.min.js', worker: 'https://unpkg.com/tesseract.js@5.1.1/dist/worker.min.js', core: 'https://unpkg.com/tesseract.js-core@5.1.1' },
+  { name: 'cdnjs', lib: 'https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/5.1.1/tesseract.min.js', worker: 'https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/5.1.1/worker.min.js', core: 'https://fastly.jsdelivr.net/npm/tesseract.js-core@5.1.1' },
+  { name: 'jsDelivr-fastly', lib: 'https://fastly.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js', worker: 'https://fastly.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js', core: 'https://fastly.jsdelivr.net/npm/tesseract.js-core@5.1.1' }
+];
+// 語言模型（best_int 精簡版，較省記憶體）；每個語言各自嘗試多個來源
+var LANG_SOURCES = [
+  function(l){ return 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/' + l + '/4.0.0_best_int/' + l + '.traineddata.gz'; },
+  function(l){ return 'https://unpkg.com/@tesseract.js-data/' + l + '/4.0.0_best_int/' + l + '.traineddata.gz'; },
+  function(l){ return 'https://fastly.jsdelivr.net/npm/@tesseract.js-data/' + l + '/4.0.0_best_int/' + l + '.traineddata.gz'; }
+];
+var LANG_FALLBACK_FULL = function(l){ return 'https://tessdata.projectnaptha.com/4.0.0/' + l + '.traineddata.gz'; };
+
+function loadScriptOnce(url, timeoutMs){
+  return new Promise(function(resolve, reject){
+    var s = document.createElement('script');
+    var done = false;
+    var timer = setTimeout(function(){ if (!done) { done = true; s.remove(); reject(new Error('timeout ' + url)); } }, timeoutMs || 20000);
+    s.src = url; s.async = true; s.crossOrigin = 'anonymous';
+    s.onload = function(){ if (done) return; done = true; clearTimeout(timer); (window.Tesseract && window.Tesseract.createWorker) ? resolve() : reject(new Error('loaded but Tesseract missing')); };
+    s.onerror = function(){ if (done) return; done = true; clearTimeout(timer); s.remove(); reject(new Error('load error ' + url)); };
+    document.head.appendChild(s);
+  });
+}
+var libLoadedFrom = null;
+async function ensureTesseract(log){
+  if (window.Tesseract && window.Tesseract.createWorker) return libLoadedFrom || 'cached';
+  var errs = [];
+  for (var i = 0; i < CDN.length; i++) {
+    try { log('載入 OCR 引擎（' + CDN[i].name + '）…'); await loadScriptOnce(CDN[i].lib); libLoadedFrom = CDN[i].name; return libLoadedFrom; }
+    catch(e){ errs.push(CDN[i].name + ': ' + e.message); }
+  }
+  var err = new Error('ALL_CDN_FAILED'); err.detail = errs.join('\n'); throw err;
+}
+function fetchWithTimeout(url, ms){
+  var ctrl = window.AbortController ? new AbortController() : null;
+  var timer = setTimeout(function(){ if (ctrl) ctrl.abort(); }, ms);
+  return fetch(url, ctrl ? { signal: ctrl.signal } : {}).then(function(r){
+    clearTimeout(timer);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.arrayBuffer();
+  }, function(e){ clearTimeout(timer); throw e; });
+}
+var langCache = {};
+async function fetchLang(l, log){
+  if (langCache[l]) return langCache[l];
+  var errs = [];
+  var urls = LANG_SOURCES.map(function(f){ return f(l); }).concat([LANG_FALLBACK_FULL(l)]);
+  for (var i = 0; i < urls.length; i++) {
+    try {
+      var buf = await fetchWithTimeout(urls[i], 60000);
+      if (!buf || buf.byteLength < 1000) throw new Error('檔案內容不完整');
+      langCache[l] = new Uint8Array(buf);
+      return langCache[l];
+    } catch(e) { errs.push(urls[i] + ' → ' + (e && e.name === 'AbortError' ? '逾時' : (e && e.message) || e)); }
+  }
+  var err = new Error('LANG_FAILED'); err.lang = l; err.detail = errs.join('\n'); throw err;
+}
+// Tesseract.js 會先讀 IndexedDB（idb-keyval 預設的 keyval-store / keyval）裡的語言模型。
+// 先由本頁用多來源備援下載模型並寫入該快取，語言模型就能避開單一 CDN 故障。
+function idbPutLangs(entries){
+  return new Promise(function(resolve, reject){
+    if (!window.indexedDB) return reject(new Error('此瀏覽器不支援 IndexedDB'));
+    var o = indexedDB.open('keyval-store');
+    o.onupgradeneeded = function(){ try { o.result.createObjectStore('keyval'); } catch(e){} };
+    o.onerror = function(){ reject(o.error || new Error('IndexedDB 開啟失敗')); };
+    o.onblocked = function(){ reject(new Error('IndexedDB 被封鎖')); };
+    o.onsuccess = function(){
+      var db = o.result;
+      try {
+        var tx = db.transaction('keyval', 'readwrite');
+        var st = tx.objectStore('keyval');
+        entries.forEach(function(en){ st.put(en.data, './' + en.code + '.traineddata'); });
+        tx.oncomplete = function(){ db.close(); resolve(); };
+        tx.onerror = function(){ db.close(); reject(tx.error || new Error('IndexedDB 寫入失敗')); };
+        tx.onabort = function(){ db.close(); reject(tx.error || new Error('IndexedDB 寫入中止')); };
+      } catch(e) { db.close(); reject(e); }
+    };
+  });
+}
+function idbDeleteLangs(codes){
+  return new Promise(function(resolve){
+    try {
+      var o = indexedDB.open('keyval-store');
+      o.onupgradeneeded = function(){ try { o.result.createObjectStore('keyval'); } catch(e){} };
+      o.onerror = function(){ resolve(); };
+      o.onsuccess = function(){
+        var db = o.result;
+        try {
+          var tx = db.transaction('keyval', 'readwrite');
+          codes.forEach(function(c){ tx.objectStore('keyval').delete('./' + c + '.traineddata'); });
+          tx.oncomplete = function(){ db.close(); resolve(); };
+          tx.onerror = function(){ db.close(); resolve(); };
+        } catch(e) { db.close(); resolve(); }
+      };
+    } catch(e) { resolve(); }
+  });
+}
+
+var worker = null, workerLang = '', workerCdnIdx = -1, jobProgress = null;
+async function getWorker(lang, log){
+  if (worker && workerLang === lang) return worker;
+  if (worker) { try { await worker.terminate(); } catch(e){} worker = null; workerLang = ''; }
+  await ensureTesseract(log);
+  var codes = lang.split('+');
+  await releaseLangCacheExcept(lang);
+  var entries = [];
+  for (var i = 0; i < codes.length; i++) {
+    log('下載語言模型 ' + codes[i] + '（' + (i + 1) + '/' + codes.length + '）…');
+    entries.push({ code: codes[i], data: await fetchLang(codes[i], log) });
+  }
+  var cached = true, cacheErr = '';
+  try { await idbPutLangs(entries); } catch(e) { cached = false; cacheErr = (e && e.message) || String(e); }
+  entries = null;
+  var errs = [];
+  if (!cached) errs.push('模型快取寫入失敗：' + cacheErr);
+  var order = CDN.map(function(_, k){ return k; });
+  if (libLoadedFrom) { var idx = CDN.map(function(c){ return c.name; }).indexOf(libLoadedFrom); if (idx > 0) { order.splice(idx, 1); order.unshift(idx); } }
+  // 第一輪：使用我們預先下載並快取的精簡模型（若快取失敗，則由 jsDelivr 預設來源下載）
+  // 第二輪：改用 tessdata_fast 備援模型（gzip:false），應付 jsDelivr 語言模型來源故障
+  var rounds = cached ? [{ name: '快取模型', opts: {} }] : [{ name: 'jsDelivr 預設模型', opts: {} }];
+  rounds.push({ name: 'tessdata_fast 備援模型', opts: { langPath: 'https://cdn.jsdelivr.net/gh/tesseract-ocr/tessdata_fast@main', gzip: false } });
+  rounds.push({ name: 'tessdata_fast(fastly) 備援模型', opts: { langPath: 'https://fastly.jsdelivr.net/gh/tesseract-ocr/tessdata_fast@main', gzip: false } });
+  for (var ri = 0; ri < rounds.length; ri++) {
+    if (ri > 0) await idbDeleteLangs(codes); // 避免讀到不完整的快取
+    for (var j = 0; j < order.length; j++) {
+      var cdn = CDN[order[j]];
+      try {
+        log('啟動 OCR 引擎（' + cdn.name + '，' + rounds[ri].name + '）…');
+        var opts = {
+          workerPath: cdn.worker,
+          corePath: cdn.core,
+          workerBlobURL: true,
+          logger: function(m){ if (jobProgress) jobProgress(m); },
+          errorHandler: function(e){ console.warn('tesseract error', e); }
+        };
+        for (var k in rounds[ri].opts) opts[k] = rounds[ri].opts[k];
+        var w = await withTimeout(window.Tesseract.createWorker(lang, 1, opts), 90000, 'WORKER_TIMEOUT');
+        worker = w; workerLang = lang; workerCdnIdx = order[j];
+        return worker;
+      } catch(e) { errs.push(rounds[ri].name + ' / ' + cdn.name + ': ' + ((e && e.message) || e)); }
+    }
+  }
+}
+function withTimeout(p, ms, label){
+  return new Promise(function(resolve, reject){
+    var t = setTimeout(function(){ reject(new Error(label)); }, ms);
+    p.then(function(v){ clearTimeout(t); resolve(v); }, function(e){ clearTimeout(t); reject(e); });
+  });
+}
+async function dropWorker(){ if (worker) { try { await worker.terminate(); } catch(e){} } worker = null; workerLang = ''; }
+// 釋放不再使用的語言模型快取，避免多語言佔用儲存空間與記憶體
+async function releaseLangCacheExcept(keep){
+  var keepCodes = (keep || '').split('+');
+  var drop = ['eng','chi_tra','chi_sim','jpn','vie'].filter(function(c){ return keepCodes.indexOf(c) < 0; });
+  await idbDeleteLangs(drop);
+  drop.forEach(function(c){ delete langCache[c]; });
+}
+
+var STATUS_TW = {
+  'loading tesseract core': '載入 OCR 核心',
+  'initializing tesseract': '初始化 OCR',
+  'loading language traineddata': '載入語言模型',
+  'initializing api': '準備辨識',
+  'recognizing text': '辨識文字中'
+};
+function setProgress(p, text){
+  $('progBar').style.width = Math.round(Math.max(0, Math.min(1, p)) * 100) + '%';
+  $('progText').textContent = text + (text ? ' ' : '') + Math.round(Math.max(0, Math.min(1, p)) * 100) + '%';
+}
+
+/* ===================== 智慧欄位解析 ===================== */
+function toHalfWidth(s){
+  return String(s || '').replace(/[\uFF01-\uFF5E]/g, function(ch){ return String.fromCharCode(ch.charCodeAt(0) - 0xFEE0); }).replace(/\u3000/g, ' ');
+}
+// Tesseract 常在中文字之間插入空白，先移除 CJK 字元之間（及 CJK 與數字、全形標點之間）的空白
+var CJK = '\u2E80-\u9FFF\u3040-\u30FF\uF900-\uFAFF\uFF00-\uFFEF';
+function collapseCjk(l){
+  var re1 = new RegExp('([' + CJK + '])[ \\t]+(?=[' + CJK + '0-9])', 'g');
+  var re2 = new RegExp('([0-9])[ \\t]+(?=[' + CJK + '])', 'g');
+  var prev;
+  do { prev = l; l = l.replace(re1, '$1').replace(re2, '$1'); } while (l !== prev);
+  return l;
+}
+var EMAIL_RE = /[A-Z0-9._%+\-]+\s?@\s?[A-Z0-9\-]+(?:\s?\.\s?[A-Z0-9\-]+)*\s?\.\s?[A-Z]{2,}/i;
+var URL_RE = /(?:https?:\/\/)?(?:www\.)?[A-Z0-9\-]+(?:\.[A-Z0-9\-]+)*\.(?:com|net|org|tw|vn|jp|cn|hk|io|co|biz|info|me|cc|asia)(?:\.[a-z]{2})?(?:\/[^\s]*)?/i;
+var COMPANY_RE = /(股份有限公司|有限公司|公司|企業|實業|科技|工業|集團|控股|株式會社|株式会社|有限会社|公司|公司|Co\.,?\s*Ltd|Co\.?\s*,?\s*Ltd|\bLtd\b|\bInc\b|\bCorp|Corporation|Company|\bLLC\b|\bJSC\b|C[ÔO]NG\s*TY|TNHH|C[ỔO]\s*PH[ẦA]N|集團|会社)/i;
+var TITLE_RE = /(董事長|副董事長|總經理|副總經理|副總|總監|協理|經理|副理|襄理|處長|副處長|部長|課長|組長|主任|專員|工程師|技師|助理|秘書|業務|顧問|代表|負責人|廠長|店長|設計師|管理師|CEO|CTO|CFO|COO|President|Vice\s*President|Director|Manager|Engineer|Supervisor|Sales|Purchasing|Assistant|Chairman|Founder|Officer|Executive|Specialist|Consultant|Representative|部長|課長|係長|主任|社長|専務|常務|取締役|Gi[áa]m\s*[đd][ốo]c|Tr[uư][ởo]ng\s*ph[òo]ng|Ph[óo]\s*gi[áa]m|Nh[âa]n\s*vi[êe]n|Chuy[êe]n\s*vi[êe]n)/i;
+var ADDR_RE = /(路|街|巷|弄|號|号|樓|楼|段|區|区|鄉|鎮|村|里|鄰|縣|県|市|大道|工業區|Address|Addr|Street|\bSt\.|Road|\bRd\.|Ave|District|Ward|Floor|\b\d+F\b|Đường|Phường|Quận|Tầng|丁目|番地)/i;
+var PHONE_LABEL_FAX = /(fax|facsimile|傳真|传真|FAX|Fax|F\s*[:：]|ファックス|ＦＡＸ)/i;
+var MOBILE_LABEL = /(手機|手机|行動|行動電話|mobile|cell|\bM\s*[:：.]|携帯|\bHP\b|ĐTDĐ|Di\s*động|DĐ)/i;
+var TEL_LABEL = /(電話|电话|\bTEL\b|\bTel\b|\bT\s*[:：.]|Phone|\boffice\b|代表號|電話番号|Điện\s*thoại|\bĐT\b)/i;
+
+function cleanPhone(p){
+  p = p.replace(/[（]/g, '(').replace(/[）]/g, ')').replace(/[－—–]/g, '-').replace(/\s*-\s*/g, '-').replace(/\s+/g, ' ').trim();
+  p = p.replace(/[\s,;.]+$/, '');
+  return p;
+}
+var JP_CONTEXT = false;
+function classifyNumber(raw, line){
+  var d = raw.replace(/\D/g, '');
+  var noExt = raw.replace(/(?:ext|extension|分機|#)\s*\.?\s*\d+\s*$/i, '');
+  var dn = noExt.replace(/\D/g, '');
+  if (/^(\+?886)?0?9\d{8}$/.test(dn) && /(^|\D)0?9/.test(dn)) return 'mobile';
+  if (/^8869\d{8}$/.test(dn)) return 'mobile';
+  if (/^09\d{8}$/.test(dn)) return 'mobile';
+  if (/^\+?84(3|5|7|8|9)\d{8}$/.test(dn)) return 'mobile';
+  if (/^0(3|5|7|8|9)\d{8}$/.test(dn) && !JP_CONTEXT) return 'mobile'; // 越南手機；日本 03 市話除外
+  if (/^(\+?81)(70|80|90)\d{8}$/.test(dn) || /^0(70|80|90)\d{8}$/.test(dn)) return 'mobile';
+  if (MOBILE_LABEL.test(line) && !TEL_LABEL.test(line)) return 'mobile';
+  return 'phone';
+}
+function extractPhones(lines){
+  var phones = [], mobiles = [], faxes = [];
+  var NUM_RE = /(?:\+?\d{1,3}[\s\-.]?)?(?:\(\d{1,4}\)[\s\-.]?)?\d{1,4}(?:[\s\-.]\d{2,4}){1,3}(?:\s*(?:ext|EXT|Ext|分機|#)\s*\.?\s*\d{1,6})?/g;
+  lines.forEach(function(line){
+    var l = toHalfWidth(line);
+    if (EMAIL_RE.test(l)) l = l.replace(new RegExp(EMAIL_RE.source, 'gi'), ' ');
+    var isFaxLine = PHONE_LABEL_FAX.test(l);
+    var m;
+    NUM_RE.lastIndex = 0;
+    while ((m = NUM_RE.exec(l))) {
+      var raw = m[0];
+      var d = raw.replace(/\D/g, '');
+      if (d.length < 7 || d.length > 15) continue;
+      if (/^\d{4}[\-\/]\d{1,2}[\-\/]\d{1,2}$/.test(raw.trim())) continue; // 日期
+      // 統編（8 碼）且無分隔
+      if (d.length === 8 && /^\d{8}$/.test(raw.trim()) && /統編|統一編號|Tax/i.test(l)) continue;
+      var before = l.slice(0, m.index);
+      var seg = before.split(/[\/|;,、]/).pop();
+      var faxHere = PHONE_LABEL_FAX.test(seg) || (isFaxLine && !TEL_LABEL.test(seg) && !MOBILE_LABEL.test(seg));
+      var val = cleanPhone(raw);
+      if (faxHere) { faxes.push(val); continue; }
+      var kind = MOBILE_LABEL.test(seg) && !TEL_LABEL.test(seg) ? 'mobile' : (TEL_LABEL.test(seg) && !MOBILE_LABEL.test(seg) ? classifyNumber(raw, '') : classifyNumber(raw, l));
+      if (kind === 'mobile') { if (mobiles.indexOf(val) < 0) mobiles.push(val); }
+      else { if (phones.indexOf(val) < 0) phones.push(val); }
     }
   });
-  if (phones.length) document.getElementById('phone').value = phones[0];
-  if (mobiles.length) document.getElementById('mobile').value = mobiles[0];
-
-  let possibleName = '';
-  let possibleCompany = '';
-  let possibleTitle = '';
-
-  for (const line of lines) {
-    if (line.length < 2 || line.length > 40) continue;
-    if (line.includes('@') || line.includes('www') || /\d{4}/.test(line)) continue;
-
-    if (/經理|主管|總監|工程師|專員|助理|Director|Manager|Engineer|Purchasing|Sales/i.test(line)) {
-      possibleTitle = line;
-      continue;
-    }
-    if (/公司|有限|股份|科技|電子|Vietnam|Corp|Ltd|Inc|Co\./i.test(line)) {
-      possibleCompany = line;
-      continue;
-    }
-    if (!possibleName && (line.length <= 6 || /^[A-Z][a-z]+ [A-Z][a-z]+/.test(line))) {
-      possibleName = line;
+  return { phones: phones, mobiles: mobiles, faxes: faxes };
+}
+function stripNoise(line){
+  return line.replace(/^[^\p{L}\p{N}+(]+/u, '').replace(/[^\p{L}\p{N}.)）]+$/u, '').trim();
+}
+function parseCardText(text){
+  var res = { name: '', company: '', title: '', phone: '', mobile: '', email: '', website: '', address: '' };
+  JP_CONTEXT = /[\u3040-\u30FF]|株式會社|株式会社|有限会社|〒/.test(String(text || ''));
+  var lines = toHalfWidth(text).split(/\r?\n/).map(function(l){ return collapseCjk(l.replace(/\s+/g, ' ').trim()); }).filter(Boolean);
+  // Email
+  for (var i = 0; i < lines.length; i++) {
+    var em = lines[i].match(EMAIL_RE);
+    if (em) { res.email = em[0].replace(/\s+/g, '').replace(/[,;.]$/, ''); break; }
+  }
+  // 網址
+  for (var j = 0; j < lines.length; j++) {
+    var l2 = lines[j];
+    if (EMAIL_RE.test(l2)) l2 = l2.replace(new RegExp(EMAIL_RE.source, 'gi'), ' ');
+    var um = l2.match(URL_RE);
+    if (um && !/^\d/.test(um[0])) { res.website = um[0].replace(/[.,;]$/, ''); break; }
+  }
+  // 電話
+  var ph = extractPhones(lines);
+  res.phone = ph.phones[0] || '';
+  res.mobile = ph.mobiles[0] || '';
+  if (!res.phone && ph.phones.length === 0 && ph.mobiles.length > 1) { /* 只有多支手機 */ }
+  // 地址
+  var addrLines = lines.filter(function(l){
+    if (EMAIL_RE.test(l) || (URL_RE.test(l) && !ADDR_RE.test(l.replace(URL_RE, '')))) return false;
+    if (!ADDR_RE.test(l)) return false;
+    if (COMPANY_RE.test(l) && !/\d/.test(l)) return false;
+    return l.length >= 5;
+  });
+  if (addrLines.length) res.address = stripNoise(addrLines.sort(function(a, b){ return b.length - a.length; })[0]).replace(/^(地址|Address|ADD|Add)\s*[:：]?\s*/i, '');
+  // 公司
+  var comp = lines.filter(function(l){ return COMPANY_RE.test(l) && !EMAIL_RE.test(l) && addrLines.indexOf(l) < 0 && l.length <= 60; });
+  if (comp.length) res.company = stripNoise(comp[0]);
+  // 職稱
+  var titleLines = lines.filter(function(l){ return TITLE_RE.test(l) && !EMAIL_RE.test(l) && comp.indexOf(l) < 0 && addrLines.indexOf(l) < 0 && l.length <= 40; });
+  var nameCandidates = [];
+  if (titleLines.length) {
+    var tl = titleLines[0];
+    res.title = stripNoise(tl);
+    // 同一行「姓名 職稱」
+    var tm = tl.match(TITLE_RE);
+    if (tm && tm.index > 0) {
+      var left = stripNoise(tl.slice(0, tm.index).replace(/[\/|,，、\-]+$/, ''));
+      var dept = /^(営業|營業|業務|開発|開發|総務|總務|人事|技術|製造|企画|企劃|海外|国内|國內|販売|販賣|経理|經理部|管理|商品|生産|生產|品質|購買|資材|国際|國際)$/;
+      if (left && left.length >= 2 && left.length <= 20 && !dept.test(left.replace(/\s/g, ''))) { nameCandidates.push(left); res.title = stripNoise(tl.slice(tm.index)); }
+      else if (dept.test(left.replace(/\s/g, ''))) { res.title = stripNoise(tl); }
     }
   }
-
-  if (possibleName) document.getElementById('name').value = possibleName;
-  if (possibleCompany) document.getElementById('company').value = possibleCompany;
-  if (possibleTitle) document.getElementById('title').value = possibleTitle;
-
-  const addrLine = lines.find(l => /路|街|區|市|縣|號|Address|Street|Hanoi|Taipei/i.test(l) && l.length > 8);
-  if (addrLine) document.getElementById('address').value = addrLine;
+  // 姓名
+  var isNoise = function(l){
+    return EMAIL_RE.test(l) || URL_RE.test(l) || /\d{3}/.test(l) || comp.indexOf(l) >= 0 || addrLines.indexOf(l) >= 0 ||
+      (TITLE_RE.test(l) && titleLines.indexOf(l) >= 0 && nameCandidates.indexOf(l) < 0) || PHONE_LABEL_FAX.test(l) || /統編|統一編號|Tax/i.test(l);
+  };
+  lines.forEach(function(l){
+    if (isNoise(l)) return;
+    var s = stripNoise(l);
+    if (TITLE_RE.test(s)) return;
+    var cjk = s.replace(/\s/g, '');
+    if (/^[\u4E00-\u9FFF]{2,4}$/.test(cjk)) { nameCandidates.push(cjk); return; }
+    if (/^[\u4E00-\u9FFF](\s[\u4E00-\u9FFF]){1,3}$/.test(s)) { nameCandidates.push(cjk); return; }
+    if (/^[A-Za-z\u00C0-\u024F\u1E00-\u1EFF][A-Za-z\u00C0-\u024F\u1E00-\u1EFF.'\-]*(\s+[A-Za-z\u00C0-\u024F\u1E00-\u1EFF][A-Za-z\u00C0-\u024F\u1E00-\u1EFF.'\-]*){1,4}$/.test(s) && s.length <= 40) { nameCandidates.push(s); return; }
+    if (/^[\u3040-\u30FF\u4E00-\u9FFF\s]{2,8}$/.test(s) && /[\u3040-\u30FF]/.test(s)) { nameCandidates.push(s); }
+  });
+  if (nameCandidates.length) res.name = nameCandidates[0];
+  return res;
 }
 
-if (cards.length === 0) {
-  cards = [
-    {id:'1', name:'王小明', company:'好德科技', title:'業務經理', phone:'02-1234-5678', mobile:'0912-345-678', email:'ming.wang@howteh.com', category:'客戶', importance:'5', notes:'越南EMS主要窗口', created:'2026-12-01'},
-    {id:'2', name:'Nguyen Van A', company:'Amtran Vietnam', title:'Purchasing', phone:'+84-24-1234567', mobile:'+84-90-123-4567', email:'a.nguyen@amtran.vn', category:'越南客戶', importance:'5', notes:'JAE產品潛在客戶', created:'2026-12-03'}
-  ];
-  save();
+/* ===================== OCR 執行 ===================== */
+var ocrRunning = false;
+async function runOcr(){
+  if (ocrRunning) return;
+  hideMsg('ocrMsg');
+  if (!photos.front) {
+    showMsg('ocrMsg', 'err', '尚未選擇名片正面照片（正面必填）。\n建議：請先按「📷 拍照」或「🖼️ 相簿」選擇正面；反面為選填。');
+    return;
+  }
+  var lang = $('ocrLang').value || 'chi_tra+eng';
+  ocrRunning = true;
+  $('btnOcr').disabled = true;
+  $('progWrap').classList.add('show');
+  var sides = photos.back ? ['front', 'back'] : ['front'];
+  var log = function(t){ $('progText').textContent = t; };
+  var texts = [];
+  try {
+    setProgress(0.02, '準備中…');
+    var w = await getWorker(lang, log);
+    for (var s = 0; s < sides.length; s++) {
+      var side = sides[s];
+      var base = s / sides.length, span = 1 / sides.length;
+      jobProgress = function(m){
+        var label = STATUS_TW[m.status] || m.status || '';
+        var p = typeof m.progress === 'number' ? m.progress : 0;
+        var overall;
+        if (m.status === 'recognizing text') overall = base + span * (0.3 + 0.7 * p);
+        else overall = base + span * 0.3 * p;
+        setProgress(overall, (sides.length > 1 ? (side === 'front' ? '正面：' : '反面：') : '') + label);
+      };
+      setProgress(base + 0.01, (side === 'front' ? '正面' : '反面') + '辨識中…');
+      // 只傳 canvas 轉出的乾淨 JPEG base64 字串，不傳 File/Blob
+      var imgData = photos[side];
+      if (typeof imgData !== 'string' || imgData.indexOf('data:image/') !== 0) throw new Error('IMAGE_NOT_CLEAN');
+      var r = await withTimeout(w.recognize(imgData), 180000, 'RECOGNIZE_TIMEOUT');
+      texts.push({ side: side, text: (r && r.data && r.data.text) || '' });
+    }
+    jobProgress = null;
+    setProgress(1, '辨識完成');
+    var combined = texts.map(function(t){ return t.text.trim(); }).filter(Boolean).join('\n');
+    if (!combined.replace(/\s/g, '')) {
+      showMsg('ocrMsg', 'warn', 'OCR 沒有辨識出任何文字。\n建議：\n• 在光線充足處拍攝，避免反光與陰影\n• 讓名片佔滿畫面、保持水平且對焦清楚\n• 確認選擇的辨識語言與名片文字相符（目前：' + $('ocrLang').selectedOptions[0].textContent + '）\n• 也可以直接手動輸入欄位');
+      return;
+    }
+    var parsed = parseCardText(texts.map(function(t){ return t.text; }).join('\n'));
+    var filled = [], kept = [];
+    ['name','company','title','phone','mobile','email','website','address'].forEach(function(f){
+      if (!parsed[f]) return;
+      if (!$(f).value.trim()) { $(f).value = parsed[f]; filled.push(f); }
+      else if ($(f).value.trim() !== parsed[f]) kept.push(f);
+    });
+    // 原始文字完整保留在備註
+    var rawBlock = texts.map(function(t){ return (t.side === 'front' ? '【正面 OCR】' : '【反面 OCR】') + '\n' + t.text.trim(); }).join('\n');
+    var notes = $('notes').value;
+    if (notes.indexOf(rawBlock) < 0) $('notes').value = (notes.trim() ? notes.replace(/\s+$/, '') + '\n\n' : '') + rawBlock;
+    $('rawText').textContent = rawBlock;
+    $('rawWrap').style.display = '';
+    var labelMap = { name:'姓名', company:'公司', title:'職稱', phone:'電話', mobile:'手機', email:'Email', website:'網址', address:'地址' };
+    var msg = '辨識完成。已自動填入：' + (filled.length ? filled.map(function(f){ return labelMap[f]; }).join('、') : '（無可填入的新欄位）');
+    if (kept.length) msg += '\n已有內容而保留原值：' + kept.map(function(f){ return labelMap[f]; }).join('、');
+    msg += '\nOCR 原始文字已附加到「備註」，請檢查並修正欄位後再儲存。';
+    showMsg('ocrMsg', 'ok', msg);
+  } catch (e) {
+    jobProgress = null;
+    await dropWorker();
+    showMsg('ocrMsg', 'err', describeOcrError(e, lang));
+  } finally {
+    ocrRunning = false;
+    $('btnOcr').disabled = false;
+  }
 }
+function describeOcrError(e, lang){
+  var m = (e && e.message) ? String(e.message) : String(e);
+  var detail = e && e.detail ? '\n詳細：' + e.detail : '';
+  if (m === 'ALL_CDN_FAILED') {
+    return 'OCR 引擎載入失敗：jsDelivr、unpkg、cdnjs 等所有備援來源都無法載入。\n建議：\n• 確認手機已連上網路（Wi-Fi 或行動網路）\n• 若使用廣告阻擋或 VPN，請暫時關閉後重試\n• 稍後再按一次「開始 OCR 辨識」' + detail;
+  }
+  if (m === 'LANG_FAILED') {
+    return '語言模型「' + (e.lang || lang) + '」下載失敗：所有備援來源都無法取得。\n建議：\n• 檢查網路連線是否穩定\n• 改選「繁中＋英文（預設）」再試一次\n• 確認瀏覽器未封鎖第三方 CDN' + detail;
+  }
+  if (m === 'IMAGE_NOT_CLEAN') {
+    return '圖片格式不正確，無法送交 OCR。\n建議：請按「清除」後重新拍照或從相簿選擇 JPEG/PNG 圖片。';
+  }
+  if (/IMAGE_DECODE|decode|Error attempting to read image|could not/i.test(m)) {
+    return 'OCR 無法讀取圖片（' + m + '）。\n建議：請重新拍照，或改用 JPEG/PNG 圖片；HEIC 照片請先轉成 JPEG。';
+  }
+  if (/memory|out of memory|OOM|abort|RuntimeError|worker|WORKER_TIMEOUT|terminated/i.test(m) || m === 'WORKER_FAILED') {
+    return 'OCR 引擎啟動或執行失敗，可能是記憶體不足或網路中斷（' + m + '）。\n建議：\n• 語言改選「繁中＋英文（預設）」，避免同時載入多個語言模型\n• 關閉其他分頁或 App 後重試\n• 改用較小的照片，或一次只辨識正面' + detail;
+  }
+  if (m === 'RECOGNIZE_TIMEOUT') {
+    return '辨識逾時（超過 3 分鐘）。\n建議：改選「繁中＋英文（預設）」、使用較小或較清楚的照片後重試。';
+  }
+  if (/network|fetch|load/i.test(m)) {
+    return '網路錯誤，OCR 資源下載失敗（' + m + '）。\n建議：確認網路連線後重試；若持續失敗，請稍後再試。' + detail;
+  }
+  return 'OCR 發生錯誤：' + m + '\n建議：改選「繁中＋英文（預設）」、重新拍照後再試；若仍失敗可手動輸入欄位。' + detail;
+}
+
+/* ===================== 儲存／刪除 ===================== */
+async function saveForm(){
+  hideMsg('formMsg');
+  var name = $('name').value.trim();
+  if (!editingId && !photos.front) {
+    showMsg('formMsg', 'err', '請先提供名片正面照片（正面必填）。反面為選填。');
+    return;
+  }
+  if (!name && !$('company').value.trim()) { showMsg('formMsg', 'err', '請至少填寫「姓名」或「公司」。'); return; }
+  var front = await shrinkDataUrl(photos.front, 640, 0.72);
+  var back = await shrinkDataUrl(photos.back, 640, 0.72);
+  var list = cards.slice();
+  var savedId = editingId;
+  if (editingId) {
+    list = list.map(function(c){
+      if (c.id !== editingId) return c;
+      var o = normalizeCard(c);
+      FIELDS.forEach(function(f){ o[f] = $(f).value.trim(); });
+      o.category = $('category').value; o.importance = $('importance').value;
+      o.front = front; o.back = back;
+      return o;
+    });
+  } else {
+    var now = new Date();
+    var o = { id: String(now.getTime()) + Math.random().toString(36).slice(2, 6), created: todayLocal(), createdAt: now.getTime() };
+    FIELDS.forEach(function(f){ o[f] = $(f).value.trim(); });
+    o.category = $('category').value; o.importance = $('importance').value;
+    o.front = front; o.back = back;
+    var nc = normalizeCard(o); savedId = nc.id;
+    list.push(nc);
+  }
+  var r = saveCards(list, savedId);
+  if (!r.ok) {
+    showMsg('formMsg', 'err', '儲存失敗：' + ((r.error && r.error.message) || r.error) + '\n建議：匯出或刪除不需要的名片後再試；請勿關閉此頁以免資料遺失。');
+    return;
+  }
+  loadCards();
+  render();
+  closeModal();
+  if (r.droppedImages === 'all') toast('儲存空間不足：名片資料已儲存，但所有名片的照片未保存。', 4500);
+  else if (r.droppedImages) toast('儲存空間不足：名片資料已儲存，但這張名片的照片未保存。', 4500);
+  else toast(editingId ? '已更新名片' : '已新增名片');
+}
+function deleteCard(id){
+  var c = cards.filter(function(x){ return x.id === id; })[0];
+  if (!c) return;
+  if (!confirm('確定要刪除「' + (c.name || c.company || '這張名片') + '」嗎？此動作無法復原。')) return;
+  var list = cards.filter(function(x){ return x.id !== id; });
+  var r = saveCards(list, id);
+  if (!r.ok) { alert('刪除失敗：' + ((r.error && r.error.message) || r.error)); return; }
+  loadCards(); render(); closeModal(); toast('已刪除名片');
+}
+
+/* ===================== 事件 ===================== */
+function bind(){
+  ['q','fCategory','fSort','fFrom','fTo'].forEach(function(id){
+    $(id).addEventListener('input', render); $(id).addEventListener('change', render);
+  });
+  $('btnReset').addEventListener('click', function(){
+    $('q').value = ''; $('fCategory').value = ''; $('fFrom').value = ''; $('fTo').value = ''; $('fSort').value = 'newest'; render();
+  });
+  $('btnAdd').addEventListener('click', function(){ openModal(null); });
+  $('btnCancel').addEventListener('click', closeModal);
+  $('btnSave').addEventListener('click', saveForm);
+  $('btnDelete').addEventListener('click', function(){ if (editingId) deleteCard(editingId); });
+  $('btnOcr').addEventListener('click', runOcr);
+  $('ocrLang').addEventListener('change', function(){
+    if (this.value === 'chi_tra+chi_sim+jpn+vie+eng') {
+      $('langHint').textContent = '⚠️ 已選「全部語言」：會同時載入 5 個語言模型，較耗記憶體與流量，部分手機可能失敗。若失敗請改回「繁中＋英文」。';
+    } else {
+      $('langHint').textContent = '按下辨識時才下載所選語言模型；預設為「繁中＋英文」。';
+    }
+  });
+  document.querySelectorAll('[data-pick]').forEach(function(b){
+    b.addEventListener('click', function(){
+      pickTarget = b.getAttribute('data-pick');
+      $(b.getAttribute('data-src') === 'camera' ? 'fileCamera' : 'fileAlbum').click();
+    });
+  });
+  $('fileCamera').addEventListener('change', function(){ onFilePicked(this); });
+  $('fileAlbum').addEventListener('change', function(){ onFilePicked(this); });
+  document.querySelectorAll('[data-clear]').forEach(function(b){
+    b.addEventListener('click', function(){ setPhoto(b.getAttribute('data-clear'), ''); });
+  });
+  $('cards').addEventListener('click', function(ev){
+    var t = ev.target.closest('button');
+    if (!t) return;
+    if (t.hasAttribute('data-edit')) openModal(t.getAttribute('data-edit'));
+    else if (t.hasAttribute('data-del')) deleteCard(t.getAttribute('data-del'));
+  });
+}
+
+setupPWA();
+loadCards();
+bind();
 render();
+
+// 提供測試與除錯用（不影響操作）
+window.BCB = { parseCardText: parseCardText, fileToJpeg: fileToJpeg };
+})();
 </script>
 </body>
 </html>
