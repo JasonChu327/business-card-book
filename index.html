@@ -121,6 +121,10 @@ details pre{white-space:pre-wrap;word-break:break-word;background:#f6f8fa;paddin
 .crop-title{position:absolute;top:calc(14px + env(safe-area-inset-top,0px));left:12px;right:64px;font-size:.9rem;background:rgba(0,0,0,.55);padding:6px 10px;border-radius:10px;z-index:5}
 .crop-btn{display:none;white-space:nowrap;padding:6px 4px;font-size:.8rem}
 .btn-secondary.btn-sm{white-space:nowrap}.photo-box.has .crop-btn{display:inline-block}
+.paste-box{margin-top:12px;padding:10px;border:1px solid #d6e2ef;border-radius:10px;background:#f6faff}
+.paste-box label{display:block;margin-bottom:4px;color:#1F4E79}
+.paste-box textarea{margin-top:6px;min-height:90px}
+.paste-box .row button{flex:1 1 30%;padding:10px 6px;font-size:.9rem}
 </style>
 </head>
 <body>
@@ -225,6 +229,18 @@ details pre{white-space:pre-wrap;word-break:break-word;background:#f6f8fa;paddin
       <summary>OCR 原始辨識文字</summary>
       <pre id="rawText"></pre>
     </details>
+
+    <div class="paste-box" id="pasteBox">
+      <label for="pasteText">📋 貼上文字自動填欄（推薦：iPhone 原況文字）</label>
+      <div class="hint">在 iPhone 相簿點開名片照 → 點右下角原況文字圖示 → 全選複製 → 按下方按鈕即可一秒自動填欄。</div>
+      <textarea id="pasteText" placeholder="長按貼上從 iPhone 原況文字複製的名片文字…" rows="4"></textarea>
+      <div class="row" style="margin-top:6px">
+        <button type="button" id="btnPasteFill">📋 貼上並自動填欄</button>
+        <button type="button" class="btn-ocr" id="btnParseFill">✨ 自動拆解填入</button>
+        <button type="button" class="btn-secondary" id="btnPasteClear">清空</button>
+      </div>
+      <div class="hint" id="pasteHint" style="display:none"></div>
+    </div>
 
     <hr style="border:none;border-top:1px solid #eee;margin:14px 0">
     <div class="form-group"><label for="name">姓名 <span class="req">*</span></label><input id="name" autocomplete="off"></div>
@@ -580,6 +596,7 @@ function openModal(id){
   hideMsg('ocrMsg'); hideMsg('formMsg');
   $('progWrap').classList.remove('show'); setProgress(0, '');
   $('rawWrap').style.display = 'none'; $('rawText').textContent = '';
+  $('pasteText').value = ''; $('pasteHint').style.display = 'none';
   editingId = id || null;
   var c = id ? cards.filter(function(x){ return x.id === id; })[0] : null;
   $('modalTitle').textContent = c ? '編輯名片' : '新增名片';
@@ -796,7 +813,7 @@ function setProgress(p, text){
 
 /* ===================== 智慧欄位解析 ===================== */
 function toHalfWidth(s){
-  return String(s || '').replace(/[\uFF01-\uFF5E]/g, function(ch){ return String.fromCharCode(ch.charCodeAt(0) - 0xFEE0); }).replace(/\u3000/g, ' ');
+  return String(s || '').replace(/[\u00A0\u2000-\u200B\u202F\u205F]/g, ' ').replace(/[\uFF01-\uFF5E]/g, function(ch){ return String.fromCharCode(ch.charCodeAt(0) - 0xFEE0); }).replace(/\u3000/g, ' ');
 }
 // Tesseract 常在中文字之間插入空白，先移除 CJK 字元之間（及 CJK 與數字、全形標點之間）的空白
 var CJK = '\u2E80-\u9FFF\u3040-\u30FF\uF900-\uFAFF\uFF00-\uFFEF';
@@ -1362,8 +1379,83 @@ function bindCameraCrop(){
   }, 300); });
 }
 
+
+/* ===================== 貼上文字自動填欄（iPhone 原況文字） ===================== */
+var PASTE_START = '--- 貼上原始文字 ---';
+var PASTE_END = '--- 貼上原始文字結束 ---';
+var PASTE_BLOCK_RE = /\n*--- 貼上原始文字 ---[\s\S]*?--- 貼上原始文字結束 ---\n*/g;
+var FILL_LABELS = { name:'姓名', company:'公司', title:'職稱', phone:'電話', mobile:'手機', email:'Email', website:'網址', address:'地址' };
+// 與 OCR 相同的填欄規則：遵守「重新辨識時覆蓋現有欄位」
+function fillFromParsed(parsed){
+  var overwrite = $('ocrOverwrite').checked;
+  var filled = [], kept = [], overwrote = [];
+  ['name','company','title','phone','mobile','email','website','address'].forEach(function(f){
+    if (!parsed[f]) return;
+    var cur = $(f).value.trim();
+    if (!cur) { $(f).value = parsed[f]; filled.push(f); }
+    else if (cur === parsed[f]) { /* 相同，不變 */ }
+    else if (overwrite) { $(f).value = parsed[f]; overwrote.push(f); }
+    else kept.push(f);
+  });
+  return { filled: filled, kept: kept, overwrote: overwrote, overwrite: overwrite };
+}
+function savePastedToNotes(text){
+  var overwrite = $('ocrOverwrite').checked;
+  var body = text.replace(/\s+$/, '');
+  var block = PASTE_START + '\n' + body + '\n' + PASTE_END;
+  var notes = $('notes').value;
+  var cleaned = notes.replace(PASTE_BLOCK_RE, '').replace(/\n{3,}/g, '\n\n').trim();
+  if (overwrite || cleaned === notes.trim()) {
+    $('notes').value = (cleaned ? cleaned + '\n\n' : '') + block;
+  } else if (cleaned.indexOf(body) < 0 && notes.indexOf(body) < 0) {
+    $('notes').value = notes.replace(/\s+$/, '') + '\n\n' + block;
+  }
+}
+function applyPastedText(){
+  hideMsg('ocrMsg');
+  var text = $('pasteText').value;
+  if (!text.replace(/\s/g, '')) {
+    showMsg('ocrMsg', 'warn', '貼上的文字是空的。請先在 iPhone 原況文字複製名片文字，貼到上方輸入框後再按「✨ 自動拆解填入」。');
+    return;
+  }
+  var parsed = parseCardText(text);
+  var r = fillFromParsed(parsed);
+  savePastedToNotes(text);
+  var any = parsed.name || parsed.company || parsed.title || parsed.phone || parsed.mobile || parsed.email || parsed.website || parsed.address;
+  var msg = (any ? '拆解完成。' : '拆解完成，但沒有辨識出可填入的欄位。') + '已自動填入：' + (r.filled.length ? r.filled.map(function(f){ return FILL_LABELS[f]; }).join('、') : '（無可填入的新欄位）');
+  if (r.overwrote.length) msg += '\n已覆蓋原有內容：' + r.overwrote.map(function(f){ return FILL_LABELS[f]; }).join('、');
+  if (r.kept.length) msg += '\n已有內容而保留原值：' + r.kept.map(function(f){ return FILL_LABELS[f]; }).join('、');
+  if (parsed.extra && parsed.extra.length) msg += '\n其他電話（傳真／服務／投訴電話）保留在備註的貼上原始文字中：' + parsed.extra.join('、');
+  msg += '\n貼上的原始文字已寫入「備註」，請檢查並修正欄位後再儲存。';
+  showMsg('ocrMsg', any ? 'ok' : 'warn', msg);
+}
+async function pasteAndFill(){
+  var hint = $('pasteHint');
+  hint.style.display = 'none';
+  var text = '';
+  try {
+    if (navigator.clipboard && navigator.clipboard.readText) text = await navigator.clipboard.readText();
+  } catch (e) { text = ''; }
+  if (text && text.replace(/\s/g, '')) {
+    $('pasteText').value = text;
+    applyPastedText();
+    return;
+  }
+  // 若輸入框已有文字，直接拆解
+  if ($('pasteText').value.replace(/\s/g, '')) { applyPastedText(); return; }
+  $('pasteText').focus();
+  hint.textContent = '請長按上方輸入框選「貼上」，再按「自動拆解填入」';
+  hint.style.display = '';
+}
+function bindPaste(){
+  $('btnPasteFill').addEventListener('click', pasteAndFill);
+  $('btnParseFill').addEventListener('click', applyPastedText);
+  $('btnPasteClear').addEventListener('click', function(){ $('pasteText').value = ''; $('pasteHint').style.display = 'none'; });
+}
+
 setupPWA();
 loadCards();
+bindPaste();
 bindCameraCrop();
 bind();
 render();
