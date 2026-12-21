@@ -30,6 +30,7 @@ header .count{font-size:.85rem;opacity:.85}
 .row>*{flex:1 1 140px;min-width:0}
 input,select,textarea{padding:10px;border:1px solid #d1d5db;border-radius:8px;font-size:16px;width:100%;background:#fff;color:#222;font-family:inherit}
 textarea{resize:vertical;min-height:70px}
+textarea#notes{min-height:84px;overflow-y:hidden;resize:none;line-height:1.5;box-sizing:border-box}
 input:focus,select:focus,textarea:focus{outline:2px solid #9dc0e0;border-color:var(--secondary)}
 label{font-weight:600;font-size:.88rem;color:#374151}
 button{background:var(--primary);color:#fff;border:none;padding:10px 14px;border-radius:8px;cursor:pointer;font-size:.95rem;font-family:inherit}
@@ -57,6 +58,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .card .company{color:#555;font-size:.92rem;margin:2px 0 4px;word-break:break-word}
 .card .meta{font-size:.88rem;color:#444;line-height:1.55;word-break:break-all}
 .card .meta a{color:var(--secondary);text-decoration:none}
+.card .card-notes{display:block;white-space:pre-wrap;word-break:break-word;line-height:1.5;margin-top:2px}
 .card .tags{margin-top:6px;display:flex;flex-wrap:wrap;gap:4px;align-items:center}
 .tag{display:inline-block;background:#e3f2fd;color:var(--primary);padding:2px 8px;border-radius:12px;font-size:.76rem}
 .tag.date{background:#fff3cd;color:#856404}
@@ -579,7 +581,7 @@ function render(){
     if (c.email) meta.push('✉️ <a href="mailto:' + esc(c.email) + '">' + esc(c.email) + '</a>');
     if (c.website) { var w = c.website; var href = /^https?:\/\//i.test(w) ? w : 'https://' + w; meta.push('🌐 <a href="' + esc(href) + '" target="_blank" rel="noopener">' + esc(w) + '</a>'); }
     if (c.address) meta.push('📍 ' + esc(c.address));
-    if (c.notes) meta.push('📝 ' + esc(c.notes.length > 80 ? c.notes.slice(0, 80) + '…' : c.notes));
+    if (c.notes) meta.push('<span class="card-notes">📝 ' + esc(c.notes) + '</span>');
     if (c.back) meta.push('<span class="back-thumb-wrap"><span class="lbl">名片背面</span><img class="back-thumb" src="' + esc(c.back) + '" alt="名片背面" data-full="' + esc(c.back) + '"></span>');
     return '<div class="card importance-' + esc(c.importance) + '" data-id="' + esc(c.id) + '">' +
       (c.front ? '<img class="thumb" src="' + esc(c.front) + '" alt="名片正面">' : '') +
@@ -724,6 +726,9 @@ function openModal(id){
   $('createdInfo').textContent = c ? ('建立：' + c.created) : ('建立日期將自動記錄為：' + todayLocal());
   $('modal').classList.add('open');
   document.body.style.overflow = 'hidden';
+  autoResizeNotes();
+  if (window.requestAnimationFrame) requestAnimationFrame(autoResizeNotes);
+  setTimeout(autoResizeNotes, 60);
 }
 function closeModal(){ $('modal').classList.remove('open'); document.body.style.overflow = ''; }
 
@@ -1161,8 +1166,10 @@ async function runOcr(){
     var cleaned = notes.replace(RAW_BLOCK_RE, '').replace(OLD_RAW_BLOCK_RE, '').replace(/\n{3,}/g, '\n\n').trim();
     if (overwrite || cleaned === notes.trim()) {
       $('notes').value = (cleaned ? cleaned + '\n\n' : '') + rawBlock;
+      autoResizeNotes();
     } else if (notes.indexOf(rawBody) < 0) {
       $('notes').value = notes.replace(/\s+$/, '') + '\n\n' + rawBlock;
+      autoResizeNotes();
     }
     $('rawText').textContent = rawBlock;
     $('rawWrap').style.display = '';
@@ -1538,8 +1545,10 @@ function savePastedToNotes(text){
   var cleaned = notes.replace(PASTE_BLOCK_RE, '').replace(/\n{3,}/g, '\n\n').trim();
   if (overwrite || cleaned === notes.trim()) {
     $('notes').value = (cleaned ? cleaned + '\n\n' : '') + block;
+    autoResizeNotes();
   } else if (cleaned.indexOf(body) < 0 && notes.indexOf(body) < 0) {
     $('notes').value = notes.replace(/\s+$/, '') + '\n\n' + block;
+    autoResizeNotes();
   }
 }
 function applyPastedText(){
@@ -1814,8 +1823,12 @@ async function runGeminiOcr(){
     var block = AI_START + '\n' + bodyLines.join('\n') + '\n' + AI_END;
     var notes = $('notes').value;
     var cleaned = notes.replace(AI_BLOCK_RE, '').replace(/\n{3,}/g, '\n\n').trim();
-    if (r.overwrite || cleaned === notes.trim()) $('notes').value = (cleaned ? cleaned + '\n\n' : '') + block;
-    else if (notes.indexOf(bodyLines.join('\n')) < 0) $('notes').value = notes.replace(/\s+$/, '') + '\n\n' + block;
+    if (r.overwrite || cleaned === notes.trim()) {
+      $('notes').value = (cleaned ? cleaned + '\n\n' : '') + block;
+    } else if (notes.indexOf(bodyLines.join('\n')) < 0) {
+      $('notes').value = notes.replace(/\s+$/, '') + '\n\n' + block;
+    }
+    autoResizeNotes();
     $('rawText').textContent = block;
     $('rawWrap').style.display = '';
     setProgress(1, 'Gemini AI 辨識完成');
@@ -1900,10 +1913,29 @@ function bindLightbox(){
   $('lightbox').addEventListener('click', function(ev){ if (ev.target === $('lightbox')) closeLightbox(); });
 }
 
+/* ===================== 備註自動調整高度 ===================== */
+function autoResizeNotes(){
+  var el = $('notes'); if (!el) return;
+  el.style.overflowY = 'hidden';
+  el.style.height = 'auto';
+  var h = el.scrollHeight + 4;
+  if (el.scrollHeight === 0) return; // 尚未顯示，保留原本高度
+  el.style.height = Math.max(84, h) + 'px';
+  if (el.scrollHeight > el.clientHeight) el.style.height = (el.scrollHeight + 6) + 'px';
+}
+function bindNotesResize(){
+  var el = $('notes'); if (!el) return;
+  ['input','change'].forEach(function(ev){ el.addEventListener(ev, autoResizeNotes); });
+  el.addEventListener('paste', function(){ setTimeout(autoResizeNotes, 0); setTimeout(autoResizeNotes, 50); });
+  window.addEventListener('resize', function(){ if ($('modal').classList.contains('open')) autoResizeNotes(); });
+  window.addEventListener('orientationchange', function(){ if ($('modal').classList.contains('open')) setTimeout(autoResizeNotes, 150); });
+}
+
 setupPWA();
 loadCards();
 bindPills();
 bindLightbox();
+bindNotesResize();
 bindGemini();
 initGeminiUI();
 bindPaste();
