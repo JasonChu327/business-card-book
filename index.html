@@ -233,7 +233,7 @@ details pre{white-space:pre-wrap;word-break:break-word;background:#f6f8fa;paddin
       <div class="form-group" style="margin-top:8px">
         <label for="geminiKey">Gemini API Key</label>
         <div class="key-row">
-          <input type="password" id="geminiKey" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="貼上 Gemini API Key">
+          <input type="password" id="geminiKey" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="貼上 Gemini API Key（AQ. 或 AIza 開頭）">
           <button type="button" class="btn-light" id="btnToggleKey" aria-label="顯示或隱藏 Key">👁️</button>
         </div>
         <div class="row" style="margin-top:6px">
@@ -241,6 +241,7 @@ details pre{white-space:pre-wrap;word-break:break-word;background:#f6f8fa;paddin
           <button type="button" class="btn-secondary" id="btnClearKey">清除 Key</button>
         </div>
         <div class="hint">API Key 僅儲存在你的手機本機，不會上傳至其他伺服器。</div>
+        <div class="hint">支援新版「AQ.」開頭與舊版「AIza」開頭的 Key；直接貼上即可，前後空白會自動去除。</div>
         <div class="hint"><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">前往 Google AI Studio 免費申請 API Key ↗</a></div>
         <div class="small" id="keyStatus"></div>
       </div>
@@ -250,9 +251,9 @@ details pre{white-space:pre-wrap;word-break:break-word;background:#f6f8fa;paddin
       <div class="form-group">
         <label for="geminiModel">Gemini 模型</label>
         <select id="geminiModel">
-          <option value="gemini-2.5-flash" selected>gemini-2.5-flash（預設，推薦）</option>
-          <option value="gemini-2.0-flash">gemini-2.0-flash</option>
-          <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite</option>
+          <option value="gemini-3.5-flash-lite" selected>gemini-3.5-flash-lite（預設，推薦）</option>
+          <option value="gemini-3.5-flash">gemini-3.5-flash</option>
+          <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite</option>
         </select>
       </div>
     </details>
@@ -1505,11 +1506,21 @@ function bindPaste(){
 var GEMINI_KEY_STORE = 'bcb_gemini_key';
 var GEMINI_PREFER_STORE = 'bcb_gemini_prefer';
 var GEMINI_MODEL_STORE = 'bcb_gemini_model';
+var GEMINI_DEFAULT_MODEL = 'gemini-3.5-flash-lite';
+var GEMINI_FALLBACK_MODELS = ['gemini-3.5-flash', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'];
 var AI_START = '--- AI 辨識原文 ---';
 var AI_END = '--- AI 辨識原文結束 ---';
 var AI_BLOCK_RE = /\n*--- AI 辨識原文 ---[\s\S]*?--- AI 辨識原文結束 ---\n*/g;
 var forceTesseractOnce = false;
-function getGeminiKey(){ try { return (localStorage.getItem(GEMINI_KEY_STORE) || '').trim(); } catch(e){ return ''; } }
+function normalizeGeminiKey(v){
+  v = String(v || '').trim();
+  // 若整段貼上 curl 或標頭，取出 Key
+  var m = v.match(/x-goog-api-key\s*:\s*['"]?([^\s'"\\]+)/i);
+  if (m) v = m[1];
+  v = v.replace(/^['"]+|['"]+$/g, '').replace(/\s+/g, '');
+  return v;
+}
+function getGeminiKey(){ try { return normalizeGeminiKey(localStorage.getItem(GEMINI_KEY_STORE) || ''); } catch(e){ return ''; } }
 function geminiActive(){ return !!getGeminiKey() && $('geminiPrefer').checked; }
 function refreshAiBadge(){
   var on = geminiActive();
@@ -1524,7 +1535,13 @@ function initGeminiUI(){
   $('geminiPrefer').checked = key ? (pref === null ? true : pref === '1') : false;
   var model = null;
   try { model = localStorage.getItem(GEMINI_MODEL_STORE); } catch(e){}
-  if (model && Array.prototype.some.call($('geminiModel').options, function(o){ return o.value === model; })) $('geminiModel').value = model;
+  var known = Array.prototype.some.call($('geminiModel').options, function(o){ return o.value === model; });
+  if (model && known) $('geminiModel').value = model;
+  else {
+    $('geminiModel').value = GEMINI_DEFAULT_MODEL;
+    // 舊版已下架模型（如 gemini-2.5-flash）自動改用新預設
+    if (model) { try { localStorage.setItem(GEMINI_MODEL_STORE, GEMINI_DEFAULT_MODEL); } catch(e){} }
+  }
   refreshAiBadge();
 }
 function bindGemini(){
@@ -1533,7 +1550,7 @@ function bindGemini(){
     i.type = i.type === 'password' ? 'text' : 'password';
   });
   $('btnSaveKey').addEventListener('click', function(){
-    var v = $('geminiKey').value.trim();
+    var v = normalizeGeminiKey($('geminiKey').value);
     if (!v) { $('keyStatus').textContent = '請先輸入 API Key。'; return; }
     try {
       localStorage.setItem(GEMINI_KEY_STORE, v);
@@ -1578,7 +1595,7 @@ function geminiError(kind, status, detail){
   var e = new Error(kind); e.status = status; e.detail = detail || ''; return e;
 }
 async function callGemini(model, key, parts){
-  var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(key);
+  var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent';
   var body = {
     contents: [{ role: 'user', parts: parts }],
     generationConfig: { responseMimeType: 'application/json', temperature: 0 }
@@ -1588,7 +1605,7 @@ async function callGemini(model, key, parts){
   var timer = setTimeout(function(){ timedOut = true; if (ctrl) ctrl.abort(); }, 60000);
   var resp;
   try {
-    resp = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctrl ? ctrl.signal : undefined });
+    resp = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body), signal: ctrl ? ctrl.signal : undefined });
   } catch (e) {
     clearTimeout(timer);
     throw geminiError(timedOut ? 'TIMEOUT' : 'NETWORK', 0, (e && e.message) || String(e));
@@ -1662,7 +1679,8 @@ function showGeminiError(e){
 }
 async function runGeminiOcr(){
   var key = getGeminiKey();
-  var model = $('geminiModel').value || 'gemini-2.5-flash';
+  var model = $('geminiModel').value || GEMINI_DEFAULT_MODEL;
+  if (!Array.prototype.some.call($('geminiModel').options, function(o){ return o.value === model; })) model = GEMINI_DEFAULT_MODEL;
   ocrRunning = true;
   $('btnOcr').disabled = true;
   $('progWrap').classList.add('show');
@@ -1682,10 +1700,17 @@ async function runGeminiOcr(){
     try {
       out = await callGemini(model, key, parts);
     } catch (e) {
-      if (e && e.status === 404) {
-        var alt = model === 'gemini-2.0-flash' ? 'gemini-2.5-flash' : 'gemini-2.0-flash';
-        setProgress(0.5, '模型 ' + model + ' 不可用，改用 ' + alt + ' 重試…');
-        out = await callGemini(alt, key, parts);
+      // 模型不存在／已下架（404）或暫時過載（503）時，依序改用備援模型
+      if (e && (e.status === 404 || e.status === 503)) {
+        var alts = GEMINI_FALLBACK_MODELS.filter(function(m){ return m !== model; });
+        var lastErr = e;
+        out = null;
+        for (var ai = 0; ai < alts.length && out === null; ai++) {
+          setProgress(0.5, '模型 ' + model + ' 不可用（HTTP ' + lastErr.status + '），改用 ' + alts[ai] + ' 重試…');
+          try { out = await callGemini(alts[ai], key, parts); }
+          catch (e2) { lastErr = e2; if (!(e2 && (e2.status === 404 || e2.status === 503))) throw e2; }
+        }
+        if (out === null) throw lastErr;
       } else throw e;
     }
     setProgress(0.9, '整理辨識結果…');
