@@ -96,6 +96,31 @@ details pre{white-space:pre-wrap;word-break:break-word;background:#f6f8fa;paddin
 .toast.show{display:block}
 .hint{font-size:.8rem;color:var(--muted);margin-top:4px;line-height:1.45}
 .install{font-size:.82rem;background:#eef4fb;border-radius:8px;padding:8px 10px;margin-bottom:10px;color:#334155}
+
+/* camera & cropper */
+.cam-modal,.crop-modal{display:none;position:fixed;inset:0;background:#000;z-index:3000;flex-direction:column;color:#fff}
+.cam-modal.open,.crop-modal.open{display:flex}
+.cam-stage,.crop-stage{position:relative;flex:1;overflow:hidden;touch-action:none;background:#000}
+.cam-stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
+.cam-mask{position:absolute;border:2px dashed rgba(255,255,255,.55);box-shadow:0 0 0 9999px rgba(0,0,0,.55);border-radius:6px;pointer-events:none}
+.corner{position:absolute;width:46px;height:46px;pointer-events:none;font-size:0;color:transparent;overflow:hidden}
+.corner.tl{border-top:6px solid #ffd400;border-left:6px solid #ffd400;border-top-left-radius:8px;left:-4px;top:-4px}
+.corner.br{border-bottom:6px solid #ffd400;border-right:6px solid #ffd400;border-bottom-right-radius:8px;right:-4px;bottom:-4px}
+.cam-hint{position:absolute;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.6);padding:6px 12px;border-radius:14px;font-size:.86rem;text-align:center;max-width:92%;pointer-events:none}
+.cam-bar,.crop-bar{display:flex;gap:10px;align-items:center;justify-content:space-around;padding:12px 12px calc(12px + env(safe-area-inset-bottom,0px));background:#111}
+.cam-bar button,.crop-bar button{font-size:1rem}
+.cam-shutter{background:#fff;color:#111;font-weight:700;border-radius:28px;padding:14px 22px;font-size:1.05rem!important}
+.cam-close,.crop-close{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));right:12px;z-index:5;background:rgba(0,0,0,.55);border-radius:50%;width:42px;height:42px;padding:0;font-size:1.2rem}
+.crop-stage img{position:absolute;left:0;top:0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;pointer-events:none}
+.crop-shade{position:absolute;background:rgba(0,0,0,.6);pointer-events:none}
+.crop-box{position:absolute;border:1px dashed rgba(255,255,255,.8);pointer-events:none}
+.crop-handle{position:absolute;width:56px;height:56px;touch-action:none;z-index:4;display:flex;align-items:center;justify-content:center}
+.crop-handle i{display:block;width:34px;height:34px;pointer-events:none}
+.crop-handle.tl i{border-top:6px solid #ffd400;border-left:6px solid #ffd400;border-top-left-radius:6px;transform:translate(8px,8px)}
+.crop-handle.br i{border-bottom:6px solid #ffd400;border-right:6px solid #ffd400;border-bottom-right-radius:6px;transform:translate(-8px,-8px)}
+.crop-title{position:absolute;top:calc(14px + env(safe-area-inset-top,0px));left:12px;right:64px;font-size:.9rem;background:rgba(0,0,0,.55);padding:6px 10px;border-radius:10px;z-index:5}
+.crop-btn{display:none;white-space:nowrap;padding:6px 4px;font-size:.8rem}
+.btn-secondary.btn-sm{white-space:nowrap}.photo-box.has .crop-btn{display:inline-block}
 </style>
 </head>
 <body>
@@ -154,6 +179,7 @@ details pre{white-space:pre-wrap;word-break:break-word;background:#f6f8fa;paddin
           <button type="button" class="btn-light" data-pick="front" data-src="album">🖼️ 相簿</button>
         </div>
         <div class="btns">
+          <button type="button" class="btn-light btn-sm crop-btn" data-crop="front">✂️ 裁切名片</button>
           <button type="button" class="btn-secondary btn-sm" data-clear="front">清除</button>
         </div>
       </div>
@@ -166,6 +192,7 @@ details pre{white-space:pre-wrap;word-break:break-word;background:#f6f8fa;paddin
           <button type="button" class="btn-light" data-pick="back" data-src="album">🖼️ 相簿</button>
         </div>
         <div class="btns">
+          <button type="button" class="btn-light btn-sm crop-btn" data-crop="back">✂️ 裁切名片</button>
           <button type="button" class="btn-secondary btn-sm" data-clear="back">清除</button>
         </div>
       </div>
@@ -230,6 +257,39 @@ details pre{white-space:pre-wrap;word-break:break-word;background:#f6f8fa;paddin
       <button type="button" class="btn-secondary" id="btnCancel">取消</button>
       <button type="button" id="btnSave">儲存</button>
     </div>
+  </div>
+</div>
+
+<div class="cam-modal" id="camModal" role="dialog" aria-modal="true" aria-label="拍攝名片">
+  <div class="cam-stage" id="camStage">
+    <video id="camVideo" playsinline autoplay muted></video>
+    <div class="cam-mask" id="camMask">
+      <span class="corner tl" id="guideTL" aria-label="左上角標記">⌜</span>
+      <span class="corner br" id="guideBR" aria-label="右下角標記">⌟</span>
+    </div>
+    <div class="cam-hint" id="camHint">將名片對齊左上 ⌜ 與右下 ⌟ 兩角，拍下會自動裁切加速辨識</div>
+    <button type="button" class="cam-close" id="camClose" aria-label="關閉">✕</button>
+  </div>
+  <div class="cam-bar">
+    <button type="button" class="btn-secondary" id="camNative">改用系統相機</button>
+    <button type="button" class="cam-shutter" id="camShutter">📸 拍下並裁切</button>
+  </div>
+</div>
+
+<div class="crop-modal" id="cropModal" role="dialog" aria-modal="true" aria-label="裁切名片">
+  <div class="crop-stage" id="cropStage">
+    <img id="cropImg" alt="待裁切照片">
+    <div class="crop-shade" id="shadeT"></div><div class="crop-shade" id="shadeB"></div><div class="crop-shade" id="shadeL"></div><div class="crop-shade" id="shadeR"></div>
+    <div class="crop-box" id="cropBox"></div>
+    <div class="crop-handle tl" id="handleTL" aria-label="左上角把手"><i></i></div>
+    <div class="crop-handle br" id="handleBR" aria-label="右下角把手"><i></i></div>
+    <div class="crop-title">拖曳左上 ⌜ 與右下 ⌟ 兩個角，框住名片後按「套用裁切」</div>
+    <button type="button" class="crop-close" id="cropClose" aria-label="關閉">✕</button>
+  </div>
+  <div class="crop-bar">
+    <button type="button" class="btn-secondary" id="cropReset">重設為整張</button>
+    <button type="button" class="btn-secondary" id="cropCancel">取消</button>
+    <button type="button" id="cropApply">套用裁切</button>
   </div>
 </div>
 
@@ -1086,7 +1146,8 @@ function bind(){
   document.querySelectorAll('[data-pick]').forEach(function(b){
     b.addEventListener('click', function(){
       pickTarget = b.getAttribute('data-pick');
-      $(b.getAttribute('data-src') === 'camera' ? 'fileCamera' : 'fileAlbum').click();
+      if (b.getAttribute('data-src') === 'camera') { openCamera(pickTarget); }
+      else { $('fileAlbum').click(); }
     });
   });
   $('fileCamera').addEventListener('change', function(){ onFilePicked(this); });
@@ -1102,8 +1163,208 @@ function bind(){
   });
 }
 
+
+/* ===================== 即時相機取景（左上／右下角標記） ===================== */
+var camStream = null, camSide = null;
+function stopCamera(){
+  if (camStream) { try { camStream.getTracks().forEach(function(t){ t.stop(); }); } catch(e){} }
+  camStream = null;
+  var v = $('camVideo'); try { v.pause(); } catch(e){} v.srcObject = null;
+}
+function closeCamera(){ stopCamera(); $('camModal').classList.remove('open'); }
+function nativeCamera(side){ pickTarget = side; $('fileCamera').click(); }
+function layoutCamGuide(){
+  var stage = $('camStage');
+  var W = stage.clientWidth, H = stage.clientHeight;
+  if (!W || !H) return;
+  var ratio = 90 / 54;
+  var bw = W * 0.88, bh = bw / ratio;
+  if (bh > H * 0.62) { bh = H * 0.62; bw = bh * ratio; }
+  var left = (W - bw) / 2, top = (H - bh) / 2 - H * 0.02;
+  var m = $('camMask');
+  m.style.left = left + 'px'; m.style.top = top + 'px'; m.style.width = bw + 'px'; m.style.height = bh + 'px';
+  var hint = $('camHint');
+  hint.style.top = Math.min(H - 60, top + bh + 18) + 'px';
+}
+async function openCamera(side){
+  camSide = side;
+  if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { nativeCamera(side); return; }
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+  } catch (e) {
+    camStream = null;
+    toast('無法開啟即時相機，改用系統相機', 2200);
+    nativeCamera(side);
+    return;
+  }
+  var v = $('camVideo');
+  v.setAttribute('playsinline', ''); v.setAttribute('webkit-playsinline', ''); v.muted = true;
+  v.srcObject = camStream;
+  $('camModal').classList.add('open');
+  try { await v.play(); } catch(e){}
+  layoutCamGuide();
+  setTimeout(layoutCamGuide, 250);
+}
+function captureCamera(){
+  var v = $('camVideo'), stage = $('camStage'), mask = $('camMask');
+  var vw = v.videoWidth, vh = v.videoHeight;
+  if (!vw || !vh) { toast('相機畫面尚未準備好，請稍候再拍', 2000); return; }
+  var sr = stage.getBoundingClientRect(), mr = mask.getBoundingClientRect();
+  var ew = sr.width, eh = sr.height;
+  // object-fit: cover 的顯示比例與位移
+  var scale = Math.max(ew / vw, eh / vh);
+  var offX = (ew - vw * scale) / 2, offY = (eh - vh * scale) / 2;
+  var bx = mr.left - sr.left, by = mr.top - sr.top, bw = mr.width, bh = mr.height;
+  // 2% 安全邊界
+  var mx = bw * 0.02, my = bh * 0.02;
+  bx -= mx; by -= my; bw += mx * 2; bh += my * 2;
+  var sx = (bx - offX) / scale, sy = (by - offY) / scale, sw = bw / scale, sh = bh / scale;
+  sx = Math.max(0, sx); sy = Math.max(0, sy);
+  sw = Math.min(vw - sx, sw); sh = Math.min(vh - sy, sh);
+  if (sw < 10 || sh < 10) { toast('裁切範圍無效，請改用系統相機', 2200); return; }
+  var out = Math.min(1, MAX_EDGE / Math.max(sw, sh));
+  var c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(sw * out)); c.height = Math.max(1, Math.round(sh * out));
+  var ctx = c.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(v, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  var url = c.toDataURL('image/jpeg', 0.92);
+  c.width = 0; c.height = 0;
+  if (!url || url.indexOf('data:image/jpeg') !== 0) { toast('拍照失敗，請改用系統相機', 2200); return; }
+  setPhoto(camSide, url);
+  closeCamera();
+  toast('已拍下並裁切' + (camSide === 'front' ? '正面' : '反面'), 1600);
+}
+
+/* ===================== 左上／右下角裁切工具 ===================== */
+var crop = { side: null, rect: null, disp: null, natW: 0, natH: 0, drag: null };
+function layoutCropImage(){
+  var stage = $('cropStage'), img = $('cropImg');
+  var W = stage.clientWidth, H = stage.clientHeight;
+  if (!crop.natW || !W) return;
+  var s = Math.min(W / crop.natW, H / crop.natH);
+  var dw = crop.natW * s, dh = crop.natH * s;
+  var dx = (W - dw) / 2, dy = (H - dh) / 2;
+  img.style.left = dx + 'px'; img.style.top = dy + 'px'; img.style.width = dw + 'px'; img.style.height = dh + 'px';
+  crop.disp = { x: dx, y: dy, w: dw, h: dh, s: s };
+}
+function drawCrop(){
+  var d = crop.disp, r = crop.rect; if (!d || !r) return;
+  var x1 = d.x + r.x1 * d.s, y1 = d.y + r.y1 * d.s, x2 = d.x + r.x2 * d.s, y2 = d.y + r.y2 * d.s;
+  var box = $('cropBox');
+  box.style.left = x1 + 'px'; box.style.top = y1 + 'px'; box.style.width = (x2 - x1) + 'px'; box.style.height = (y2 - y1) + 'px';
+  var st = $('cropStage'), W = st.clientWidth, H = st.clientHeight;
+  function set(id, l, t, w, h){ var e = $(id); e.style.left = l + 'px'; e.style.top = t + 'px'; e.style.width = Math.max(0, w) + 'px'; e.style.height = Math.max(0, h) + 'px'; }
+  set('shadeT', 0, 0, W, y1);
+  set('shadeB', 0, y2, W, H - y2);
+  set('shadeL', 0, y1, x1, y2 - y1);
+  set('shadeR', x2, y1, W - x2, y2 - y1);
+  var h1 = $('handleTL'), h2 = $('handleBR');
+  h1.style.left = (x1 - 28) + 'px'; h1.style.top = (y1 - 28) + 'px';
+  h2.style.left = (x2 - 28) + 'px'; h2.style.top = (y2 - 28) + 'px';
+}
+function resetCrop(){
+  crop.rect = { x1: 0, y1: 0, x2: crop.natW, y2: crop.natH };
+  drawCrop();
+}
+function openCropper(side){
+  var src = photos[side];
+  if (!src) { toast('請先選擇照片', 1800); return; }
+  crop.side = side;
+  var img = $('cropImg');
+  img.onload = function(){
+    crop.natW = img.naturalWidth; crop.natH = img.naturalHeight;
+    $('cropModal').classList.add('open');
+    layoutCropImage();
+    // 預設框：置中、名片比例，方便對齊
+    var ratio = 90 / 54, bw = crop.natW * 0.9, bh = bw / ratio;
+    if (bh > crop.natH * 0.9) { bh = crop.natH * 0.9; bw = Math.min(crop.natW, bh * ratio); }
+    crop.rect = { x1: (crop.natW - bw) / 2, y1: (crop.natH - bh) / 2, x2: (crop.natW + bw) / 2, y2: (crop.natH + bh) / 2 };
+    drawCrop();
+  };
+  img.src = src;
+}
+function closeCropper(){ $('cropModal').classList.remove('open'); crop.drag = null; }
+function cropPoint(ev){
+  var st = $('cropStage').getBoundingClientRect(), d = crop.disp;
+  var px = (ev.clientX - st.left - d.x) / d.s, py = (ev.clientY - st.top - d.y) / d.s;
+  return { x: Math.max(0, Math.min(crop.natW, px)), y: Math.max(0, Math.min(crop.natH, py)) };
+}
+function cropDragTo(ev){
+  if (!crop.drag) return;
+  var p = cropPoint(ev), r = crop.rect;
+  var minSize = Math.max(20, Math.min(crop.natW, crop.natH) * 0.05);
+  if (crop.drag === 'tl') { r.x1 = Math.min(p.x, r.x2 - minSize); r.y1 = Math.min(p.y, r.y2 - minSize); }
+  else { r.x2 = Math.max(p.x, r.x1 + minSize); r.y2 = Math.max(p.y, r.y1 + minSize); }
+  drawCrop();
+}
+function bindHandle(el, which){
+  var usePointer = !!window.PointerEvent;
+  function start(ev){ ev.preventDefault(); crop.drag = which; if (usePointer && ev.pointerId != null && el.setPointerCapture) { try { el.setPointerCapture(ev.pointerId); } catch(e){} } }
+  function move(ev){ if (crop.drag === which) { ev.preventDefault(); cropDragTo(ev); } }
+  function end(){ if (crop.drag === which) crop.drag = null; }
+  if (usePointer) {
+    el.addEventListener('pointerdown', start);
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+  } else {
+    el.addEventListener('mousedown', start);
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', end);
+  }
+  el.addEventListener('touchstart', function(ev){ ev.preventDefault(); if (!usePointer) { crop.drag = which; } }, { passive: false });
+  el.addEventListener('touchmove', function(ev){
+    ev.preventDefault();
+    if (!usePointer && crop.drag === which && ev.touches[0]) cropDragTo(ev.touches[0]);
+  }, { passive: false });
+  el.addEventListener('touchend', function(){ if (!usePointer) crop.drag = null; });
+}
+function applyCrop(){
+  var r = crop.rect, side = crop.side;
+  if (!r || !side) return;
+  var img = $('cropImg');
+  var sx = Math.round(r.x1), sy = Math.round(r.y1), sw = Math.round(r.x2 - r.x1), sh = Math.round(r.y2 - r.y1);
+  if (sw < 5 || sh < 5) { toast('裁切範圍太小', 1800); return; }
+  var out = Math.min(1, MAX_EDGE / Math.max(sw, sh));
+  var c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(sw * out)); c.height = Math.max(1, Math.round(sh * out));
+  var ctx = c.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  var url = c.toDataURL('image/jpeg', 0.92);
+  c.width = 0; c.height = 0;
+  if (url && url.indexOf('data:image/jpeg') === 0) { setPhoto(side, url); toast('已套用裁切', 1500); }
+  closeCropper();
+}
+function bindCameraCrop(){
+  $('camClose').addEventListener('click', closeCamera);
+  $('camShutter').addEventListener('click', captureCamera);
+  $('camNative').addEventListener('click', function(){ var s = camSide; closeCamera(); nativeCamera(s); });
+  $('cropClose').addEventListener('click', closeCropper);
+  $('cropCancel').addEventListener('click', closeCropper);
+  $('cropReset').addEventListener('click', resetCrop);
+  $('cropApply').addEventListener('click', applyCrop);
+  bindHandle($('handleTL'), 'tl');
+  bindHandle($('handleBR'), 'br');
+  document.querySelectorAll('[data-crop]').forEach(function(b){
+    b.addEventListener('click', function(){ openCropper(b.getAttribute('data-crop')); });
+  });
+  window.addEventListener('resize', function(){
+    if ($('camModal').classList.contains('open')) layoutCamGuide();
+    if ($('cropModal').classList.contains('open')) { layoutCropImage(); drawCrop(); }
+  });
+  window.addEventListener('orientationchange', function(){ setTimeout(function(){
+    if ($('camModal').classList.contains('open')) layoutCamGuide();
+    if ($('cropModal').classList.contains('open')) { layoutCropImage(); drawCrop(); }
+  }, 300); });
+}
+
 setupPWA();
 loadCards();
+bindCameraCrop();
 bind();
 render();
 
@@ -1111,5 +1372,6 @@ render();
 window.BCB = { parseCardText: parseCardText, fileToJpeg: fileToJpeg };
 })();
 </script>
+
 </body>
 </html>
