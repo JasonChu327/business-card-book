@@ -135,6 +135,23 @@ details pre{white-space:pre-wrap;word-break:break-word;background:#f6f8fa;paddin
 .msg .fallback-btn{display:block;margin-top:8px}
 .cam-fallback{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(90px + env(safe-area-inset-bottom,0px));background:#222;color:#fff;padding:10px 12px;border-radius:14px;z-index:2500;display:flex;gap:8px;align-items:center;max-width:94%;font-size:.9rem;box-shadow:0 4px 14px rgba(0,0,0,.3)}
 .cam-fallback button{padding:8px 10px;font-size:.88rem;white-space:nowrap}
+.pills{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.pill{background:#eef1f5;color:#1F4E79;border:1px solid #d3dde8;border-radius:18px;padding:7px 12px;font-size:.88rem;line-height:1.2;cursor:pointer}
+.pill[aria-pressed="true"]{background:#1F4E79;color:#fff;border-color:#1F4E79;font-weight:700;box-shadow:0 0 0 2px rgba(31,78,121,.18)}
+.pill .n{opacity:.8;font-size:.8rem}
+#filterPills{margin-top:8px}
+.back-note{display:none;margin:6px 0;padding:6px;border:1px dashed #c9d5e3;border-radius:8px;background:#f8fafc}
+.back-note.show{display:block}
+.back-note .lbl{font-size:.82rem;color:#1F4E79;font-weight:600;margin-bottom:4px}
+.back-note img{display:block;max-width:100%;max-height:160px;border-radius:6px;border:1px solid #e5e7eb;cursor:zoom-in;background:#fff}
+.card .back-thumb-wrap{margin-top:6px}
+.card .back-thumb-wrap .lbl{font-size:.78rem;color:#1F4E79;font-weight:600}
+.card img.back-thumb{display:block;margin-top:2px;width:120px;max-width:100%;height:72px;object-fit:cover;border-radius:6px;border:1px solid #e5e7eb;cursor:zoom-in;background:#f3f4f6}
+.lightbox{display:none;position:fixed;inset:0;background:rgba(0,0,0,.88);z-index:4000;align-items:center;justify-content:center;flex-direction:column;padding:calc(50px + env(safe-area-inset-top,0px)) 12px calc(16px + env(safe-area-inset-bottom,0px))}
+.lightbox.open{display:flex}
+.lightbox img{max-width:100%;max-height:85vh;object-fit:contain;border-radius:8px;background:#fff}
+.lightbox .lb-title{color:#fff;margin-bottom:8px;font-size:.95rem}
+.lightbox .lb-close{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));right:12px;background:rgba(255,255,255,.2);color:#fff;border-radius:50%;width:42px;height:42px;padding:0;font-size:1.2rem}
 </style>
 </head>
 <body>
@@ -150,6 +167,7 @@ details pre{white-space:pre-wrap;word-break:break-word;background:#f6f8fa;paddin
         <label for="fCategory">分類篩選</label>
         <select id="fCategory"><option value="">全部分類</option></select>
       </div>
+      <div class="full" style="grid-column:1/-1"><div class="pills" id="filterPills" role="group" aria-label="分類快速篩選"></div></div>
       <div>
         <label for="fSort">排序</label>
         <select id="fSort">
@@ -304,6 +322,7 @@ details pre{white-space:pre-wrap;word-break:break-word;background:#f6f8fa;paddin
         <select id="category">
           <option>客戶</option><option>廠商</option><option>合作夥伴</option><option>同事</option><option>其他</option>
         </select>
+        <div class="pills" id="catPills" role="group" aria-label="分類快速選擇"></div>
       </div>
       <div class="form-group"><label for="importance">重要度</label>
         <select id="importance">
@@ -311,7 +330,7 @@ details pre{white-space:pre-wrap;word-break:break-word;background:#f6f8fa;paddin
         </select>
       </div>
     </div>
-    <div class="form-group"><label for="notes">備註</label><textarea id="notes"></textarea></div>
+    <div class="form-group"><label for="notes">備註</label><div class="back-note" id="notesBack"><div class="lbl">名片背面（點圖可放大）</div><img id="notesBackImg" alt="名片背面" data-lightbox="名片背面"></div><textarea id="notes"></textarea></div>
     <div class="small" id="createdInfo"></div>
     <div class="msg" id="formMsg"></div>
     <div class="actions">
@@ -355,6 +374,12 @@ details pre{white-space:pre-wrap;word-break:break-word;background:#f6f8fa;paddin
   </div>
 </div>
 
+
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="名片背面放大">
+  <button type="button" class="lb-close" id="lbClose" aria-label="關閉">✕</button>
+  <div class="lb-title" id="lbTitle">名片背面</div>
+  <img id="lbImg" alt="名片背面放大">
+</div>
 <script>
 (function(){
 'use strict';
@@ -536,6 +561,7 @@ function activeFilterText(){
 function stars(n){ n = parseInt(n,10) || 0; var s = ''; for (var i = 1; i <= 5; i++) s += i <= n ? '★' : '☆'; return s; }
 function render(){
   refreshCategoryFilter();
+  renderFilterPills();
   var list = filtered();
   $('countLabel').textContent = list.length === cards.length ? ('共 ' + cards.length + ' 張') : (list.length + ' / ' + cards.length + ' 張');
   var box = $('cards');
@@ -554,6 +580,7 @@ function render(){
     if (c.website) { var w = c.website; var href = /^https?:\/\//i.test(w) ? w : 'https://' + w; meta.push('🌐 <a href="' + esc(href) + '" target="_blank" rel="noopener">' + esc(w) + '</a>'); }
     if (c.address) meta.push('📍 ' + esc(c.address));
     if (c.notes) meta.push('📝 ' + esc(c.notes.length > 80 ? c.notes.slice(0, 80) + '…' : c.notes));
+    if (c.back) meta.push('<span class="back-thumb-wrap"><span class="lbl">名片背面</span><img class="back-thumb" src="' + esc(c.back) + '" alt="名片背面" data-full="' + esc(c.back) + '"></span>');
     return '<div class="card importance-' + esc(c.importance) + '" data-id="' + esc(c.id) + '">' +
       (c.front ? '<img class="thumb" src="' + esc(c.front) + '" alt="名片正面">' : '') +
       '<div class="body"><h3>' + esc(c.name || '（未填姓名）') + '</h3>' +
@@ -675,6 +702,7 @@ function setPhoto(side, dataUrl){
   var prev = $(side === 'front' ? 'prevFront' : 'prevBack');
   if (dataUrl) { prev.src = dataUrl; box.classList.add('has'); }
   else { prev.removeAttribute('src'); box.classList.remove('has'); }
+  if (side === 'back') updateNotesBack();
 }
 function openModal(id){
   hideMsg('ocrMsg'); hideMsg('formMsg');
@@ -689,6 +717,7 @@ function openModal(id){
   refreshCategoryFilter();
   $('category').value = c ? c.category : '客戶';
   if (!$('category').value) { $('category').value = '其他'; }
+  renderCatPills();
   $('importance').value = c ? c.importance : '3';
   setPhoto('front', c ? c.front : '');
   setPhoto('back', c ? c.back : '');
@@ -1125,7 +1154,7 @@ async function runOcr(){
       else kept.push(f);
     });
     // 原始文字完整保留在備註
-    var rawBody = texts.map(function(t){ return (t.side === 'front' ? '【正面 OCR】' : '【反面 OCR】') + '\n' + t.text.trim(); }).join('\n');
+    var rawBody = texts.map(function(t){ return (t.side === 'front' ? '【正面 OCR】' : '【名片背面】') + '\n' + t.text.trim(); }).join('\n');
     var rawBlock = RAW_START + '\n' + rawBody + '\n' + RAW_END;
     var notes = $('notes').value;
     // 移除先前的 OCR 原始文字區塊（新格式與舊格式），避免重複
@@ -1642,7 +1671,7 @@ var GEMINI_PROMPT = [
   '- Put fax numbers in "fax". Put service, complaint, hotline or other secondary phone numbers in "other_notes". NEVER put fax or service/complaint numbers in "phone" or "mobile".',
   '- Remove stray spaces inside Chinese/Japanese names (e.g. "方   进" -> "方进").',
   '- Never invent or guess missing fields; use "" for anything not printed on the card.',
-  '- "raw_text": all text visible on the card(s), line by line, separated by \\n. If both sides are provided, prefix with 【正面】 and 【反面】.',
+  '- "raw_text": all text visible on the card(s), line by line, separated by \\n. If both sides are provided, prefix with 【正面】 and 【名片背面】.',
   '- "other_notes": also include other useful printed info such as department, messaging IDs or social accounts, separated by "; ".'
 ].join('\n');
 function geminiError(kind, status, detail){
@@ -1808,8 +1837,73 @@ async function runGeminiOcr(){
   }
 }
 
+
+/* ===================== 分類一鍵選擇／篩選 pills ===================== */
+function allCats(){
+  var cats = BASE_CATS.slice();
+  cards.forEach(function(c){ var k = catOf(c); if (cats.indexOf(k) < 0) cats.push(k); });
+  var cur = $('category') ? String($('category').value || '').trim() : '';
+  if (cur && cats.indexOf(cur) < 0) cats.push(cur);
+  return cats;
+}
+function renderFilterPills(){
+  var box = $('filterPills'); if (!box) return;
+  var cur = String($('fCategory').value || '').trim();
+  var counts = {};
+  cards.forEach(function(c){ var k = catOf(c); counts[k] = (counts[k] || 0) + 1; });
+  var cats = BASE_CATS.slice();
+  cards.forEach(function(c){ var k = catOf(c); if (cats.indexOf(k) < 0) cats.push(k); });
+  if (cur && cats.indexOf(cur) < 0) cats.push(cur);
+  box.innerHTML = '<button type="button" class="pill" data-fpill="" aria-pressed="' + (cur ? 'false' : 'true') + '">全部 <span class="n">(' + cards.length + ')</span></button>' +
+    cats.map(function(k){ return '<button type="button" class="pill" data-fpill="' + esc(k) + '" aria-pressed="' + (cur === k ? 'true' : 'false') + '">' + esc(k) + ' <span class="n">(' + (counts[k] || 0) + ')</span></button>'; }).join('');
+}
+function renderCatPills(){
+  var box = $('catPills'); if (!box) return;
+  var cur = String($('category').value || '').trim();
+  box.innerHTML = allCats().map(function(k){ return '<button type="button" class="pill" data-cpill="' + esc(k) + '" aria-pressed="' + (cur === k ? 'true' : 'false') + '">' + esc(k) + '</button>'; }).join('');
+}
+function bindPills(){
+  $('filterPills').addEventListener('click', function(ev){
+    var b = ev.target.closest('[data-fpill]'); if (!b) return;
+    $('fCategory').value = b.getAttribute('data-fpill');
+    render();
+  });
+  $('fCategory').addEventListener('change', renderFilterPills);
+  $('catPills').addEventListener('click', function(ev){
+    var b = ev.target.closest('[data-cpill]'); if (!b) return;
+    $('category').value = b.getAttribute('data-cpill');
+    renderCatPills();
+  });
+  $('category').addEventListener('change', renderCatPills);
+}
+
+/* ===================== 備註區顯示名片背面 ===================== */
+function updateNotesBack(){
+  var wrap = $('notesBack'), img = $('notesBackImg');
+  if (photos.back) { img.src = photos.back; wrap.classList.add('show'); }
+  else { img.removeAttribute('src'); wrap.classList.remove('show'); }
+}
+function openLightbox(src, title){
+  if (!src) return;
+  $('lbImg').src = src;
+  $('lbTitle').textContent = title || '名片背面';
+  $('lightbox').classList.add('open');
+}
+function closeLightbox(){ $('lightbox').classList.remove('open'); $('lbImg').removeAttribute('src'); }
+function bindLightbox(){
+  $('notesBackImg').addEventListener('click', function(){ openLightbox(photos.back, '名片背面'); });
+  $('cards').addEventListener('click', function(ev){
+    var im = ev.target.closest('img.back-thumb');
+    if (im) openLightbox(im.getAttribute('data-full') || im.src, '名片背面');
+  });
+  $('lbClose').addEventListener('click', closeLightbox);
+  $('lightbox').addEventListener('click', function(ev){ if (ev.target === $('lightbox')) closeLightbox(); });
+}
+
 setupPWA();
 loadCards();
+bindPills();
+bindLightbox();
 bindGemini();
 initGeminiUI();
 bindPaste();
