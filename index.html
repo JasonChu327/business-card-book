@@ -165,6 +165,14 @@ header .head-right{display:flex;flex-direction:column;align-items:flex-end;gap:3
 .sync-badge{font-size:.74rem;background:rgba(255,255,255,.16);padding:1px 8px;border-radius:10px;white-space:nowrap;cursor:pointer}
 .sync-badge.err{background:var(--danger)}
 .sync-badge.busy{background:rgba(255,255,255,.3)}
+/* 本人照片／公司照片 */
+.photo-grid2{margin-top:8px}
+.photo-box .preview.zoomable{cursor:zoom-in}
+.cam-modal.plain .cam-mask,.cam-modal.plain .cam-hint{display:none}
+.card .extra-photos{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
+.card .extra-photo{display:block}
+.card .extra-photo .lbl{display:block;font-size:.78rem;color:#1F4E79;font-weight:600}
+.card img.extra-thumb{display:block;margin-top:2px;width:72px;height:72px;object-fit:cover;border-radius:6px;border:1px solid #e5e7eb;cursor:zoom-in;background:#f3f4f6}
 .lightbox .lb-close{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));right:12px;background:rgba(255,255,255,.2);color:#fff;border-radius:50%;width:42px;height:42px;padding:0;font-size:1.2rem}
 </style>
 </head>
@@ -279,6 +287,32 @@ header .head-right{display:flex;flex-direction:column;align-items:flex-end;gap:3
         <div class="btns">
           <button type="button" class="btn-light btn-sm crop-btn" data-crop="back">✂️ 裁切名片</button>
           <button type="button" class="btn-secondary btn-sm" data-clear="back">清除</button>
+        </div>
+      </div>
+    </div>
+    <div class="grid2 photo-grid2">
+      <div class="photo-box" id="boxPerson">
+        <label>本人照片 <span class="small">（選填）</span></label>
+        <img class="preview zoomable" id="prevPerson" alt="本人照片預覽" data-zoom="本人照片">
+        <div class="ph">尚未選擇本人照片</div>
+        <div class="btns">
+          <button type="button" class="btn-light" data-pick="person" data-src="camera">📷 拍照</button>
+          <button type="button" class="btn-light" data-pick="person" data-src="album">🖼️ 相簿</button>
+        </div>
+        <div class="btns">
+          <button type="button" class="btn-secondary btn-sm" data-clear="person">清除</button>
+        </div>
+      </div>
+      <div class="photo-box" id="boxCompany">
+        <label>公司照片 <span class="small">（選填）</span></label>
+        <img class="preview zoomable" id="prevCompany" alt="公司照片預覽" data-zoom="公司照片">
+        <div class="ph">尚未選擇公司照片</div>
+        <div class="btns">
+          <button type="button" class="btn-light" data-pick="company" data-src="camera">📷 拍照</button>
+          <button type="button" class="btn-light" data-pick="company" data-src="album">🖼️ 相簿</button>
+        </div>
+        <div class="btns">
+          <button type="button" class="btn-secondary btn-sm" data-clear="company">清除</button>
         </div>
       </div>
     </div>
@@ -494,6 +528,7 @@ function normalizeCard(c){
     category: (String(c.category == null ? '' : c.category).trim()) || '其他',
     importance: String(Math.min(5, Math.max(1, parseInt(c.importance, 10) || 3))),
     front: c.front || c.frontImg || '', back: c.back || c.backImg || '',
+    personPhoto: c.personPhoto || '', companyPhoto: c.companyPhoto || '',
     created: c.created || '', createdAt: c.createdAt || 0
   };
   if (Number(c.updatedAt) > 0) out.updatedAt = Number(c.updatedAt);
@@ -528,12 +563,12 @@ function saveCards(list, changedId){
         // 先只放棄本次儲存這張名片的照片，保留其他名片的照片
         if (changedId) {
           try{
-            var slim1 = list.map(function(c){ var o = {}; for (var k in c) o[k] = c[k]; if (c.id === changedId) { o.front = ''; o.back = ''; } return o; });
+            var slim1 = list.map(function(c){ var o = {}; for (var k in c) o[k] = c[k]; if (c.id === changedId) { o.front = ''; o.back = ''; o.personPhoto = ''; o.companyPhoto = ''; } return o; });
             localStorage.setItem(KEY, JSON.stringify(slim1));
             return { ok: true, droppedImages: true };
           }catch(e1){ if (!isQuotaError(e1)) return { ok: false, error: e1 }; }
         }
-        var slim = list.map(function(c){ var o = {}; for (var k in c) o[k] = c[k]; o.front = ''; o.back = ''; return o; });
+        var slim = list.map(function(c){ var o = {}; for (var k in c) o[k] = c[k]; o.front = ''; o.back = ''; o.personPhoto = ''; o.companyPhoto = ''; return o; });
         localStorage.setItem(KEY, JSON.stringify(slim));
         return { ok: true, droppedImages: 'all' };
       }catch(e2){ return { ok: false, error: e2 }; }
@@ -629,6 +664,10 @@ function render(){
     if (c.website) { var w = c.website; var href = /^https?:\/\//i.test(w) ? w : 'https://' + w; meta.push('🌐 <a href="' + esc(href) + '" target="_blank" rel="noopener">' + esc(w) + '</a>'); }
     if (c.address) meta.push('📍 ' + esc(c.address));
     if (c.notes) meta.push('<span class="card-notes">📝 ' + esc(c.notes) + '</span>');
+    var extra = '';
+    if (c.personPhoto) extra += '<span class="extra-photo"><span class="lbl">本人照片</span><img class="extra-thumb" src="' + esc(c.personPhoto) + '" alt="本人照片" data-full="' + esc(c.personPhoto) + '" data-title="本人照片"></span>';
+    if (c.companyPhoto) extra += '<span class="extra-photo"><span class="lbl">公司照片</span><img class="extra-thumb" src="' + esc(c.companyPhoto) + '" alt="公司照片" data-full="' + esc(c.companyPhoto) + '" data-title="公司照片"></span>';
+    if (extra) meta.push('<span class="extra-photos">' + extra + '</span>');
     if (c.back) meta.push('<span class="back-thumb-wrap"><span class="lbl">名片背面</span><img class="back-thumb" src="' + esc(c.back) + '" alt="名片背面" data-full="' + esc(c.back) + '"></span>');
     return '<div class="card importance-' + esc(c.importance) + '" data-id="' + esc(c.id) + '">' +
       (c.front ? '<img class="thumb" src="' + esc(c.front) + '" alt="名片正面">' : '') +
@@ -741,14 +780,18 @@ function shrinkDataUrl(dataUrl, maxEdge, quality){
 
 /* ===================== 表單狀態 ===================== */
 var editingId = null;
-var photos = { front: '', back: '' };   // 乾淨 JPEG dataURL（OCR 解析度）
+var photos = { front: '', back: '', person: '', company: '' };   // 乾淨 JPEG dataURL（OCR 解析度）
 var pickTarget = null;
 var FIELDS = ['name','company','title','phone','mobile','email','website','address','notes'];
 
+var PHOTO_BOXES = { front: ['boxFront', 'prevFront'], back: ['boxBack', 'prevBack'], person: ['boxPerson', 'prevPerson'], company: ['boxCompany', 'prevCompany'] };
+var PHOTO_LABELS = { front: '正面', back: '反面', person: '本人照片', company: '公司照片' };
+function isExtraPhoto(side){ return side === 'person' || side === 'company'; }
 function setPhoto(side, dataUrl){
   photos[side] = dataUrl || '';
-  var box = $(side === 'front' ? 'boxFront' : 'boxBack');
-  var prev = $(side === 'front' ? 'prevFront' : 'prevBack');
+  var ui = PHOTO_BOXES[side] || PHOTO_BOXES.front;
+  var box = $(ui[0]);
+  var prev = $(ui[1]);
   if (dataUrl) { prev.src = dataUrl; box.classList.add('has'); }
   else { prev.removeAttribute('src'); box.classList.remove('has'); }
   if (side === 'back') updateNotesBack();
@@ -770,6 +813,8 @@ function openModal(id){
   $('importance').value = c ? c.importance : '3';
   setPhoto('front', c ? c.front : '');
   setPhoto('back', c ? c.back : '');
+  setPhoto('person', c ? c.personPhoto : '');
+  setPhoto('company', c ? c.companyPhoto : '');
   $('createdInfo').textContent = c ? ('建立：' + c.created) : ('建立日期將自動記錄為：' + todayLocal());
   $('modal').classList.add('open');
   document.body.style.overflow = 'hidden';
@@ -1274,6 +1319,8 @@ async function saveForm(){
   if (!name && !$('company').value.trim()) { showMsg('formMsg', 'err', '請至少填寫「姓名」或「公司」。'); return; }
   var front = await shrinkDataUrl(photos.front, 640, 0.72);
   var back = await shrinkDataUrl(photos.back, 640, 0.72);
+  var personPhoto = await shrinkDataUrl(photos.person, 720, 0.72);
+  var companyPhoto = await shrinkDataUrl(photos.company, 720, 0.72);
   var list = cards.slice();
   var savedId = editingId;
   if (editingId) {
@@ -1283,6 +1330,7 @@ async function saveForm(){
       FIELDS.forEach(function(f){ o[f] = $(f).value.trim(); });
       o.category = $('category').value; o.importance = $('importance').value;
       o.front = front; o.back = back;
+      o.personPhoto = personPhoto; o.companyPhoto = companyPhoto;
       o.updatedAt = Date.now();
       return o;
     });
@@ -1292,6 +1340,7 @@ async function saveForm(){
     FIELDS.forEach(function(f){ o[f] = $(f).value.trim(); });
     o.category = $('category').value; o.importance = $('importance').value;
     o.front = front; o.back = back;
+    o.personPhoto = personPhoto; o.companyPhoto = companyPhoto;
     o.updatedAt = now.getTime();
     var nc = normalizeCard(o); savedId = nc.id; nc.updatedAt = now.getTime();
     list.push(nc);
@@ -1406,6 +1455,9 @@ async function openCamera(side){
   v.setAttribute('playsinline', ''); v.setAttribute('webkit-playsinline', ''); v.muted = true;
   v.srcObject = camStream;
   $('camModal').classList.add('open');
+  // 本人／公司照片不使用名片兩角框，直接拍整個畫面
+  $('camModal').classList.toggle('plain', isExtraPhoto(side));
+  $('camShutter').textContent = isExtraPhoto(side) ? '📸 拍下' : '📸 拍下並裁切';
   try { await v.play(); } catch(e){}
   layoutCamGuide();
   setTimeout(layoutCamGuide, 250);
@@ -1414,6 +1466,21 @@ function captureCamera(){
   var v = $('camVideo'), stage = $('camStage'), mask = $('camMask');
   var vw = v.videoWidth, vh = v.videoHeight;
   if (!vw || !vh) { toast('相機畫面尚未準備好，請稍候再拍', 2000); return; }
+  if (isExtraPhoto(camSide)) {
+    var full = Math.min(1, 1280 / Math.max(vw, vh));
+    var fc = document.createElement('canvas');
+    fc.width = Math.max(1, Math.round(vw * full)); fc.height = Math.max(1, Math.round(vh * full));
+    var fctx = fc.getContext('2d');
+    fctx.fillStyle = '#fff'; fctx.fillRect(0, 0, fc.width, fc.height);
+    fctx.drawImage(v, 0, 0, fc.width, fc.height);
+    var furl = fc.toDataURL('image/jpeg', 0.9);
+    fc.width = 0; fc.height = 0;
+    if (!furl || furl.indexOf('data:image/jpeg') !== 0) { toast('拍照失敗，請改用系統相機', 2200); return; }
+    setPhoto(camSide, furl);
+    closeCamera();
+    toast('已拍下' + PHOTO_LABELS[camSide], 1600);
+    return;
+  }
   var sr = stage.getBoundingClientRect(), mr = mask.getBoundingClientRect();
   var ew = sr.width, eh = sr.height;
   // object-fit: cover 的顯示比例與位移
@@ -1960,6 +2027,11 @@ function bindLightbox(){
   $('cards').addEventListener('click', function(ev){
     var im = ev.target.closest('img.back-thumb');
     if (im) openLightbox(im.getAttribute('data-full') || im.src, '名片背面');
+    var ex = ev.target.closest('img.extra-thumb');
+    if (ex) openLightbox(ex.getAttribute('data-full') || ex.src, ex.getAttribute('data-title') || '');
+  });
+  ['prevPerson', 'prevCompany'].forEach(function(id){
+    $(id).addEventListener('click', function(){ if (this.getAttribute('src')) openLightbox(this.getAttribute('src'), this.getAttribute('data-zoom')); });
   });
   $('lbClose').addEventListener('click', closeLightbox);
   $('lightbox').addEventListener('click', function(ev){ if (ev.target === $('lightbox')) closeLightbox(); });
@@ -2046,7 +2118,7 @@ function extractCardsArray(data){
   throw new Error('JSON 格式不正確：找不到名片陣列（cards）。');
 }
 // 合併：以 id 為準；同一張取 updatedAt 較新的一方為主，空欄位用另一方補齊；本機獨有的名片保留
-var MERGE_FIELDS = ['name','company','title','phone','mobile','email','website','address','notes','front','back'];
+var MERGE_FIELDS = ['name','company','title','phone','mobile','email','website','address','notes','front','back','personPhoto','companyPhoto'];
 function mergeCardPair(local, remote){
   var lu = Number(local.updatedAt) || 0, ru = Number(remote.updatedAt) || 0;
   var primary = ru > lu ? remote : local, secondary = ru > lu ? local : remote;
