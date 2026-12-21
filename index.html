@@ -153,13 +153,25 @@ details pre{white-space:pre-wrap;word-break:break-word;background:#f6f8fa;paddin
 .lightbox.open{display:flex}
 .lightbox img{max-width:100%;max-height:85vh;object-fit:contain;border-radius:8px;background:#fff}
 .lightbox .lb-title{color:#fff;margin-bottom:8px;font-size:.95rem}
+.sync-box summary{cursor:pointer;font-weight:600;color:#1F4E79}
+.sync-box .form-group{margin-top:8px}
+.sync-status{margin-top:8px;font-size:.85rem;word-break:break-word}
+.sync-status.ok{color:var(--ok)}
+.sync-status.err{color:var(--danger)}
+.sync-status.busy{color:var(--secondary)}
+.sync-box .row button{flex:1 1 30%;padding:10px 6px;font-size:.9rem}
+.sync-backup{margin-top:10px;padding-top:8px;border-top:1px dashed #d6e2ef}
+header .head-right{display:flex;flex-direction:column;align-items:flex-end;gap:3px}
+.sync-badge{font-size:.74rem;background:rgba(255,255,255,.16);padding:1px 8px;border-radius:10px;white-space:nowrap;cursor:pointer}
+.sync-badge.err{background:var(--danger)}
+.sync-badge.busy{background:rgba(255,255,255,.3)}
 .lightbox .lb-close{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));right:12px;background:rgba(255,255,255,.2);color:#fff;border-radius:50%;width:42px;height:42px;padding:0;font-size:1.2rem}
 </style>
 </head>
 <body>
 <header>
   <h1>📇 名片簿</h1>
-  <span class="count" id="countLabel"></span>
+  <div class="head-right"><span class="count" id="countLabel"></span><span class="sync-badge none" id="syncBadge" role="button" aria-label="雲端同步狀態"></span></div>
 </header>
 <div class="container">
   <div class="panel">
@@ -192,6 +204,40 @@ details pre{white-space:pre-wrap;word-break:break-word;background:#f6f8fa;paddin
       </div>
     </div>
   </div>
+  <details class="panel sync-box" id="syncBox">
+    <summary>☁️ 雲端同步（GitHub）</summary>
+    <div class="form-group">
+      <label for="ghRepo">GitHub Repo</label>
+      <input id="ghRepo" autocomplete="off" autocapitalize="off" spellcheck="false" value="JasonChu327/business-card-data">
+    </div>
+    <div class="form-group">
+      <label for="ghPath">檔案路徑</label>
+      <input id="ghPath" autocomplete="off" autocapitalize="off" spellcheck="false" value="cards.json">
+    </div>
+    <div class="form-group">
+      <label for="ghToken">GitHub Token</label>
+      <div class="key-row">
+        <input type="password" id="ghToken" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="貼上 GitHub Token（github_pat_ 開頭）">
+        <button type="button" class="btn-light" id="btnToggleGhToken" aria-label="顯示或隱藏 Token">👁️</button>
+      </div>
+      <div class="hint">Token 僅儲存在你的手機本機，只會用來讀寫你的私人名片資料庫。設定後，新增／修改／刪除名片都會自動同步。</div>
+    </div>
+    <div class="small sync-status" id="syncStatus"></div>
+    <div class="row" style="margin-top:8px">
+      <button type="button" id="btnGhSaveSync">儲存並立即同步</button>
+      <button type="button" class="btn-light" id="btnGhPull">從雲端載入（合併）</button>
+      <button type="button" class="btn-secondary" id="btnGhClearToken">清除 Token</button>
+    </div>
+    <div class="sync-backup">
+      <div class="small" style="margin-bottom:6px">本機備份</div>
+      <div class="row">
+        <button type="button" class="btn-light" id="btnExportJson">匯出 JSON</button>
+        <button type="button" class="btn-light" id="btnImportJson">匯入 JSON</button>
+      </div>
+      <input type="file" id="fileImportJson" accept="application/json,.json" hidden>
+    </div>
+    <div class="msg" id="syncMsg"></div>
+  </details>
   <div class="cards" id="cards"></div>
   <div class="empty" id="empty" style="display:none">尚無符合的名片。<br>點右下角「＋ 新增名片」開始建立。</div>
 </div>
@@ -450,6 +496,7 @@ function normalizeCard(c){
     front: c.front || c.frontImg || '', back: c.back || c.backImg || '',
     created: c.created || '', createdAt: c.createdAt || 0
   };
+  if (Number(c.updatedAt) > 0) out.updatedAt = Number(c.updatedAt);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(out.created)) {
     var d = out.created ? new Date(out.created) : (out.createdAt ? new Date(out.createdAt) : null);
     out.created = (d && !isNaN(d)) ? (d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate())) : todayLocal();
@@ -1236,6 +1283,7 @@ async function saveForm(){
       FIELDS.forEach(function(f){ o[f] = $(f).value.trim(); });
       o.category = $('category').value; o.importance = $('importance').value;
       o.front = front; o.back = back;
+      o.updatedAt = Date.now();
       return o;
     });
   } else {
@@ -1244,7 +1292,8 @@ async function saveForm(){
     FIELDS.forEach(function(f){ o[f] = $(f).value.trim(); });
     o.category = $('category').value; o.importance = $('importance').value;
     o.front = front; o.back = back;
-    var nc = normalizeCard(o); savedId = nc.id;
+    o.updatedAt = now.getTime();
+    var nc = normalizeCard(o); savedId = nc.id; nc.updatedAt = now.getTime();
     list.push(nc);
   }
   var r = saveCards(list, savedId);
@@ -1258,6 +1307,7 @@ async function saveForm(){
   if (r.droppedImages === 'all') toast('儲存空間不足：名片資料已儲存，但所有名片的照片未保存。', 4500);
   else if (r.droppedImages) toast('儲存空間不足：名片資料已儲存，但這張名片的照片未保存。', 4500);
   else toast(editingId ? '已更新名片' : '已新增名片');
+  scheduleAutoSync();
 }
 function deleteCard(id){
   var c = cards.filter(function(x){ return x.id === id; })[0];
@@ -1266,7 +1316,9 @@ function deleteCard(id){
   var list = cards.filter(function(x){ return x.id !== id; });
   var r = saveCards(list, id);
   if (!r.ok) { alert('刪除失敗：' + ((r.error && r.error.message) || r.error)); return; }
+  addTombstone(id);
   loadCards(); render(); closeModal(); toast('已刪除名片');
+  scheduleAutoSync();
 }
 
 /* ===================== 事件 ===================== */
@@ -1931,6 +1983,315 @@ function bindNotesResize(){
   window.addEventListener('orientationchange', function(){ if ($('modal').classList.contains('open')) setTimeout(autoResizeNotes, 150); });
 }
 
+
+/* ===================== 雲端同步（GitHub）與 JSON 備份 ===================== */
+var GH_REPO_STORE = 'bcb_gh_repo';
+var GH_PATH_STORE = 'bcb_gh_path';
+var GH_TOKEN_STORE = 'bcb_gh_token';
+var GH_LAST_STORE = 'bcb_gh_last_sync';
+var GH_TOMB_STORE = 'bcb_gh_deleted';
+var GH_DEFAULT_REPO = 'JasonChu327/business-card-data';
+var GH_DEFAULT_PATH = 'cards.json';
+var ghBusy = false, ghQueued = false, ghTimer = null;
+function lsGet(k){ try { return localStorage.getItem(k) || ''; } catch(e){ return ''; } }
+function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
+function lsDel(k){ try { localStorage.removeItem(k); } catch(e){} }
+function getGhRepo(){ return (lsGet(GH_REPO_STORE) || GH_DEFAULT_REPO).trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/i, '').replace(/^\/+|\/+$/g, ''); }
+function getGhPath(){ return (lsGet(GH_PATH_STORE) || GH_DEFAULT_PATH).trim().replace(/^\/+/, ''); }
+function normalizeGhToken(v){
+  v = String(v || '').trim();
+  var m = v.match(/(?:authorization\s*:\s*)?(?:bearer|token)\s+([^\s'"]+)/i);
+  if (m) v = m[1];
+  return v.replace(/^['"]+|['"]+$/g, '').replace(/\s+/g, '');
+}
+function getGhToken(){ return normalizeGhToken(lsGet(GH_TOKEN_STORE)); }
+function ghConfigured(){ return !!getGhToken(); }
+function ghApiUrl(){
+  var repo = getGhRepo().split('/');
+  if (repo.length !== 2 || !repo[0] || !repo[1]) throw new Error('GitHub Repo 格式不正確，請填「帳號/Repo」，例如 ' + GH_DEFAULT_REPO);
+  var path = getGhPath().split('/').filter(Boolean).map(encodeURIComponent).join('/');
+  if (!path) throw new Error('檔案路徑不可空白，例如 ' + GH_DEFAULT_PATH);
+  return 'https://api.github.com/repos/' + encodeURIComponent(repo[0]) + '/' + encodeURIComponent(repo[1]) + '/contents/' + path;
+}
+function ghHeaders(token){
+  return { 'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
+}
+// UTF-8 安全、不會爆堆疊的 Base64 編碼（分段 0x8000）
+function utf8ToBase64(str){
+  var bytes = new TextEncoder().encode(String(str == null ? '' : str));
+  var bin = '', CHUNK = 0x8000;
+  for (var i = 0; i < bytes.length; i += CHUNK) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, Math.min(i + CHUNK, bytes.length)));
+  }
+  return btoa(bin);
+}
+function base64ToUtf8(b64){
+  var bin = atob(String(b64 || '').replace(/\s+/g, ''));
+  var bytes = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder('utf-8').decode(bytes);
+}
+function fmtSyncTime(t){
+  var d = t ? new Date(t) : null;
+  if (!d || isNaN(d)) return '';
+  return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+}
+function buildBackup(list){
+  list = list || [];
+  return { version: 1, updatedAt: new Date().toISOString(), count: list.length, cards: list };
+}
+function extractCardsArray(data){
+  if (Array.isArray(data)) return data;
+  if (data && Array.isArray(data.cards)) return data.cards;
+  throw new Error('JSON 格式不正確：找不到名片陣列（cards）。');
+}
+// 合併：以 id 為準；同一張取 updatedAt 較新的一方為主，空欄位用另一方補齊；本機獨有的名片保留
+var MERGE_FIELDS = ['name','company','title','phone','mobile','email','website','address','notes','front','back'];
+function mergeCardPair(local, remote){
+  var lu = Number(local.updatedAt) || 0, ru = Number(remote.updatedAt) || 0;
+  var primary = ru > lu ? remote : local, secondary = ru > lu ? local : remote;
+  var out = normalizeCard(primary);
+  MERGE_FIELDS.forEach(function(f){ if (!String(out[f] || '').trim() && String(secondary[f] || '').trim()) out[f] = secondary[f]; });
+  if (!primary.category && secondary.category) out.category = secondary.category;
+  out.created = [local.created, remote.created].filter(Boolean).sort()[0] || out.created;
+  var ca = [Number(local.createdAt) || 0, Number(remote.createdAt) || 0].filter(function(x){ return x > 0; });
+  out.createdAt = ca.length ? Math.min.apply(null, ca) : out.createdAt;
+  out.updatedAt = Math.max(lu, ru);
+  return out;
+}
+function cardSig(c){ return JSON.stringify(normalizeCard(c)) + '|' + (Number(c.updatedAt) || 0); }
+// 回傳 {list, added, updated, skippedDeleted}
+function mergeCards(localList, remoteList, tombstones){
+  tombstones = tombstones || {};
+  var out = (localList || []).map(function(c){ var o = normalizeCard(c); o.updatedAt = Number(c.updatedAt) || 0; return o; });
+  var index = {};
+  out.forEach(function(c, i){ index[c.id] = i; });
+  var added = 0, updated = 0, skipped = 0;
+  (remoteList || []).forEach(function(rc){
+    if (!rc || typeof rc !== 'object') return;
+    var r = normalizeCard(rc); r.updatedAt = Number(rc.updatedAt) || 0;
+    r.id = String(rc.id);
+    if (index.hasOwnProperty(r.id)) {
+      var before = cardSig(out[index[r.id]]);
+      var merged = mergeCardPair(out[index[r.id]], r);
+      if (cardSig(merged) !== before) updated++;
+      out[index[r.id]] = merged;
+    } else {
+      var t = tombstones[r.id];
+      if (t && (Number(r.updatedAt) || 0) <= Number(t)) { skipped++; return; }
+      out.push(r); index[r.id] = out.length - 1; added++;
+    }
+  });
+  return { list: out, added: added, updated: updated, skippedDeleted: skipped };
+}
+function loadTombstones(){ try { var o = JSON.parse(lsGet(GH_TOMB_STORE) || '{}'); return (o && typeof o === 'object') ? o : {}; } catch(e){ return {}; } }
+function addTombstone(id){ var t = loadTombstones(); t[String(id)] = Date.now(); lsSet(GH_TOMB_STORE, JSON.stringify(t)); }
+
+function setSyncState(state, text){
+  var badge = $('syncBadge'), st = $('syncStatus');
+  var label = { none: '☁️ 未同步', idle: '☁️ 待同步', busy: '☁️ 同步中…', ok: '☁️ 已同步', err: '☁️ 同步失敗' }[state] || '';
+  if (badge) { badge.textContent = label; badge.className = 'sync-badge ' + state; badge.style.display = label ? '' : 'none'; }
+  if (st && text != null) { st.textContent = text; st.className = 'small sync-status ' + state; }
+}
+function refreshSyncIdle(){
+  if (!ghConfigured()) { setSyncState('none', '未設定 Token：請貼上 GitHub Token 後按「儲存並立即同步」。'); return; }
+  var last = lsGet(GH_LAST_STORE);
+  if (last) setSyncState('ok', '已同步 ' + fmtSyncTime(last));
+  else setSyncState('idle', '已設定 Token，尚未同步。按「儲存並立即同步」上傳目前名片。');
+}
+function ghErrorText(status, body, remaining){
+  var msg = (body && body.message) ? String(body.message) : '';
+  if (status === 401) return 'Token 無效或已過期（401），請重新產生 GitHub Token 並貼上。';
+  if (status === 403) {
+    if (/rate limit/i.test(msg) || remaining === '0') return 'GitHub API 呼叫次數已達上限（403），請稍後再試。';
+    return 'Token 權限不足（403）：請確認該 Token 有包含此 Repo，且 Contents 權限為 Read and write。';
+  }
+  if (status === 404) return '找不到 Repo 或檔案（404）：請確認 Repo 名稱正確，且 Token 已授權此 Repo 的 Contents 權限為 Read and write。';
+  if (status === 409 || status === 422) return '雲端檔案版本衝突（' + status + '），請稍後再按一次同步。' + (msg ? '（' + msg + '）' : '');
+  if (status === 413) return '資料太大，GitHub 無法接收（413）。';
+  return 'GitHub 回應錯誤（' + status + '）' + (msg ? '：' + msg : '');
+}
+async function ghFetch(url, opts){
+  try { return await fetch(url, opts); }
+  catch(e){ throw new Error('網路連線失敗，無法連上 GitHub（' + ((e && e.message) || e) + '）。'); }
+}
+async function readErrBody(res){ try { return await res.json(); } catch(e){ return null; } }
+// 取得雲端檔案：{exists, sha, data}
+async function ghGetFile(token){
+  var res = await ghFetch(ghApiUrl() + '?ref=main&t=' + Date.now(), { method: 'GET', headers: ghHeaders(token), cache: 'no-store' });
+  if (res.status === 404) return { exists: false, sha: null, data: null };
+  if (!res.ok) throw new Error(ghErrorText(res.status, await readErrBody(res), res.headers.get('x-ratelimit-remaining')));
+  var meta = await res.json();
+  if (Array.isArray(meta)) throw new Error('檔案路徑指向的是資料夾，請填檔案名稱，例如 ' + GH_DEFAULT_PATH);
+  var text = '';
+  if (meta.encoding === 'base64' && meta.content) text = base64ToUtf8(meta.content);
+  else if (meta.size > 0) {
+    // 超過 1MB 的檔案 Contents API 不回傳內容，改由 Git Blob API 讀取
+    var repo = getGhRepo().split('/');
+    var b = await ghFetch('https://api.github.com/repos/' + encodeURIComponent(repo[0]) + '/' + encodeURIComponent(repo[1]) + '/git/blobs/' + meta.sha, { method: 'GET', headers: ghHeaders(token), cache: 'no-store' });
+    if (!b.ok) throw new Error(ghErrorText(b.status, await readErrBody(b), b.headers.get('x-ratelimit-remaining')));
+    var blob = await b.json();
+    text = blob.encoding === 'base64' ? base64ToUtf8(blob.content) : String(blob.content || '');
+  }
+  var data = null;
+  if (text.trim()) { try { data = JSON.parse(text); } catch(e){ throw new Error('雲端檔案不是有效的 JSON，無法讀取。'); } }
+  return { exists: true, sha: meta.sha, data: data };
+}
+async function ghPutFile(token, payload, sha){
+  var body = { message: 'Sync business cards (' + payload.count + ') from 名片簿', content: utf8ToBase64(JSON.stringify(payload, null, 2) + '\n'), branch: 'main' };
+  if (sha) body.sha = sha;
+  var headers = ghHeaders(token); headers['Content-Type'] = 'application/json';
+  return ghFetch(ghApiUrl(), { method: 'PUT', headers: headers, body: JSON.stringify(body), cache: 'no-store' });
+}
+// 上傳本機名片；opts.mergeRemote：先把雲端資料合併回本機再上傳（手動同步用，避免覆蓋其他裝置新增的名片）
+async function ghPush(opts){
+  opts = opts || {};
+  var token = getGhToken();
+  if (!token) { refreshSyncIdle(); return { ok: false, skipped: true }; }
+  if (ghBusy) { ghQueued = true; return { ok: false, queued: true }; }
+  ghBusy = true;
+  setSyncState('busy', '同步中…');
+  var result;
+  try{
+    var remote = await ghGetFile(token);
+    if (opts.mergeRemote && remote.data) {
+      var m = mergeCards(cards, extractCardsArray(remote.data), loadTombstones());
+      if (m.added || m.updated) { var sr = saveCards(m.list); if (sr.ok) { loadCards(); render(); } }
+    }
+    var payload = buildBackup(cards);
+    var res = await ghPutFile(token, payload, remote.exists ? remote.sha : null);
+    if (res.status === 409 || res.status === 422) {
+      // SHA 衝突：重新取得最新 sha 後重試一次
+      var again = await ghGetFile(token);
+      res = await ghPutFile(token, buildBackup(cards), again.exists ? again.sha : null);
+    }
+    if (!res.ok) throw new Error(ghErrorText(res.status, await readErrBody(res), res.headers.get('x-ratelimit-remaining')));
+    var now = new Date().toISOString();
+    lsSet(GH_LAST_STORE, now);
+    setSyncState('ok', '已同步 ' + fmtSyncTime(now) + '（共 ' + cards.length + ' 張）');
+    result = { ok: true };
+  }catch(e){
+    var reason = (e && e.message) || String(e);
+    setSyncState('err', '同步失敗：' + reason);
+    if (!opts.silent) toast('☁️ 同步失敗：' + reason, 4500);
+    result = { ok: false, error: reason };
+  }
+  ghBusy = false;
+  if (ghQueued) { ghQueued = false; setTimeout(function(){ ghPush({ silent: true }); }, 300); }
+  return result;
+}
+function scheduleAutoSync(){
+  if (!ghConfigured()) return;
+  clearTimeout(ghTimer);
+  setSyncState('busy', '同步中…');
+  ghTimer = setTimeout(function(){ ghPush({ silent: false }); }, 600);
+}
+async function ghPullMerge(){
+  var token = getGhToken();
+  if (!token) { showMsg('syncMsg', 'err', '請先貼上 GitHub Token 並按「儲存並立即同步」。'); return; }
+  hideMsg('syncMsg');
+  setSyncState('busy', '讀取雲端資料中…');
+  $('btnGhPull').disabled = true;
+  try{
+    var remote = await ghGetFile(token);
+    if (!remote.exists || !remote.data) {
+      refreshSyncIdle();
+      showMsg('syncMsg', 'warn', '雲端尚無名片資料，本機資料未變更。');
+      return;
+    }
+    var m = mergeCards(cards, extractCardsArray(remote.data), loadTombstones());
+    var sr = saveCards(m.list);
+    if (!sr.ok) throw new Error('寫入本機失敗：' + ((sr.error && sr.error.message) || sr.error));
+    loadCards(); render();
+    var text = '已從雲端合併：新增 ' + m.added + ' 張、更新 ' + m.updated + ' 張，目前共 ' + cards.length + ' 張。';
+    if (m.skippedDeleted) text += '（略過 ' + m.skippedDeleted + ' 張本機已刪除的名片）';
+    if (sr.droppedImages) text += '\n⚠️ 本機儲存空間不足，部分照片未保存。';
+    showMsg('syncMsg', 'ok', text);
+    // 合併後回寫雲端，讓雲端包含本機獨有的名片
+    await ghPush({ silent: true });
+  }catch(e){
+    var reason = (e && e.message) || String(e);
+    setSyncState('err', '同步失敗：' + reason);
+    showMsg('syncMsg', 'err', '從雲端載入失敗：' + reason);
+  }finally{ $('btnGhPull').disabled = false; }
+}
+function saveGhSettings(){
+  var repo = $('ghRepo').value.trim() || GH_DEFAULT_REPO;
+  var path = $('ghPath').value.trim() || GH_DEFAULT_PATH;
+  var tok = normalizeGhToken($('ghToken').value);
+  lsSet(GH_REPO_STORE, repo); lsSet(GH_PATH_STORE, path);
+  if (tok) lsSet(GH_TOKEN_STORE, tok);
+  $('ghRepo').value = getGhRepo(); $('ghPath').value = getGhPath();
+  $('ghToken').value = getGhToken(); $('ghToken').type = 'password';
+  try { ghApiUrl(); } catch(e){ showMsg('syncMsg', 'err', e.message); return false; }
+  return true;
+}
+function exportJson(){
+  try{
+    var d = new Date();
+    var fname = 'business-cards-' + d.getFullYear() + pad(d.getMonth()+1) + pad(d.getDate()) + '.json';
+    var blob = new Blob([JSON.stringify(buildBackup(cards), null, 2)], { type: 'application/json' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = fname; a.rel = 'noopener';
+    document.body.appendChild(a); a.click();
+    setTimeout(function(){ document.body.removeChild(a); URL.revokeObjectURL(url); }, 1500);
+    showMsg('syncMsg', 'ok', '已匯出 ' + fname + '（共 ' + cards.length + ' 張）。若 iPhone 開啟預覽，請點「分享」→「儲存到檔案」。');
+  }catch(e){ showMsg('syncMsg', 'err', '匯出失敗：' + ((e && e.message) || e)); }
+}
+function importJsonFile(file){
+  if (!file) return;
+  var reader = new FileReader();
+  reader.onload = function(){
+    try{
+      var arr = extractCardsArray(JSON.parse(String(reader.result || '')));
+      // 匯入視為使用者明確要還原：匯入的名片解除「已刪除」標記
+      var tomb = loadTombstones();
+      arr.forEach(function(c){ if (c && c.id != null) delete tomb[String(c.id)]; });
+      lsSet(GH_TOMB_STORE, JSON.stringify(tomb));
+      var m = mergeCards(cards, arr, tomb);
+      var sr = saveCards(m.list);
+      if (!sr.ok) throw new Error('寫入本機失敗：' + ((sr.error && sr.error.message) || sr.error));
+      loadCards(); render();
+      showMsg('syncMsg', 'ok', '已匯入並合併：新增 ' + m.added + ' 張、更新 ' + m.updated + ' 張，目前共 ' + cards.length + ' 張。');
+      scheduleAutoSync();
+    }catch(e){ showMsg('syncMsg', 'err', '匯入失敗：' + ((e && e.message) || e)); }
+  };
+  reader.onerror = function(){ showMsg('syncMsg', 'err', '匯入失敗：無法讀取檔案。'); };
+  reader.readAsText(file, 'utf-8');
+}
+function initSyncUI(){
+  $('ghRepo').value = getGhRepo();
+  $('ghPath').value = getGhPath();
+  $('ghToken').value = getGhToken();
+  refreshSyncIdle();
+}
+function bindSync(){
+  $('btnToggleGhToken').addEventListener('click', function(){ var i = $('ghToken'); i.type = i.type === 'password' ? 'text' : 'password'; });
+  $('btnGhSaveSync').addEventListener('click', async function(){
+    hideMsg('syncMsg');
+    if (!saveGhSettings()) return;
+    if (!ghConfigured()) { refreshSyncIdle(); showMsg('syncMsg', 'err', '請先貼上 GitHub Token。'); return; }
+    this.disabled = true;
+    var r = await ghPush({ mergeRemote: true });
+    this.disabled = false;
+    if (r && r.ok) showMsg('syncMsg', 'ok', '設定已儲存，並已同步 ' + cards.length + ' 張名片到 GitHub。');
+    else if (r && r.error) showMsg('syncMsg', 'err', '設定已儲存，但同步失敗：' + r.error);
+  });
+  $('btnGhPull').addEventListener('click', function(){ saveGhSettings(); ghPullMerge(); });
+  $('btnGhClearToken').addEventListener('click', function(){
+    lsDel(GH_TOKEN_STORE);
+    $('ghToken').value = ''; $('ghToken').type = 'password';
+    refreshSyncIdle();
+    showMsg('syncMsg', 'warn', '已清除 Token，自動同步已停止（本機名片不受影響）。');
+  });
+  $('btnExportJson').addEventListener('click', exportJson);
+  $('btnImportJson').addEventListener('click', function(){ $('fileImportJson').click(); });
+  $('fileImportJson').addEventListener('change', function(){ importJsonFile(this.files && this.files[0]); this.value = ''; });
+  $('syncBadge').addEventListener('click', function(){ var b = $('syncBox'); b.open = true; b.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+  window.addEventListener('online', function(){ if (ghConfigured() && $('syncBadge').classList.contains('err')) ghPush({ silent: true }); });
+}
+
 setupPWA();
 loadCards();
 bindPills();
@@ -1941,10 +2302,12 @@ initGeminiUI();
 bindPaste();
 bindCameraCrop();
 bind();
+bindSync();
+initSyncUI();
 render();
 
 // 提供測試與除錯用（不影響操作）
-window.BCB = { parseCardText: parseCardText, fileToJpeg: fileToJpeg };
+window.BCB = { parseCardText: parseCardText, fileToJpeg: fileToJpeg, utf8ToBase64: utf8ToBase64, base64ToUtf8: base64ToUtf8, mergeCards: mergeCards, buildBackup: buildBackup };
 })();
 </script>
 
