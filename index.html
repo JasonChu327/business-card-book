@@ -133,6 +133,8 @@ details pre{white-space:pre-wrap;word-break:break-word;background:#f6f8fa;paddin
 .ai-badge{display:inline-block;font-size:.82rem;padding:4px 10px;border-radius:12px;margin-top:6px;background:#eef1f5;color:#374151}
 .ai-badge.on{background:#ede7fb;color:#4c2a9a}
 .msg .fallback-btn{display:block;margin-top:8px}
+.cam-fallback{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(90px + env(safe-area-inset-bottom,0px));background:#222;color:#fff;padding:10px 12px;border-radius:14px;z-index:2500;display:flex;gap:8px;align-items:center;max-width:94%;font-size:.9rem;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+.cam-fallback button{padding:8px 10px;font-size:.88rem;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -142,7 +144,7 @@ details pre{white-space:pre-wrap;word-break:break-word;background:#f6f8fa;paddin
 </header>
 <div class="container">
   <div class="panel">
-    <input type="search" id="q" placeholder="🔍 快速搜尋：姓名／公司／電話／手機／Email／備註" autocomplete="off">
+    <input type="search" id="q" placeholder="🔍 快速搜尋：姓名／公司／職稱／電話／Email／地址／備註" autocomplete="off">
     <div class="filters-grid">
       <div>
         <label for="fCategory">分類篩選</label>
@@ -175,6 +177,11 @@ details pre{white-space:pre-wrap;word-break:break-word;background:#f6f8fa;paddin
 </div>
 <button type="button" class="fab" id="btnAdd">＋ 新增名片</button>
 <div class="toast" id="toast"></div>
+<div class="cam-fallback" id="camFallback" style="display:none">
+  <span>無法開啟即時相機。</span>
+  <button type="button" id="btnNativeCam">📷 開啟系統相機</button>
+  <button type="button" class="btn-secondary" id="btnNativeCamClose">取消</button>
+</div>
 
 <div class="modal" id="modal" role="dialog" aria-modal="true">
   <div class="modal-content">
@@ -411,7 +418,7 @@ function normalizeCard(c){
     name: c.name || '', company: c.company || '', title: c.title || '',
     phone: c.phone || '', mobile: c.mobile || '', email: c.email || '',
     website: c.website || c.url || '', address: c.address || '', notes: c.notes || '',
-    category: c.category || '其他',
+    category: (String(c.category == null ? '' : c.category).trim()) || '其他',
     importance: String(Math.min(5, Math.max(1, parseInt(c.importance, 10) || 3))),
     front: c.front || c.frontImg || '', back: c.back || c.backImg || '',
     created: c.created || '', createdAt: c.createdAt || 0
@@ -420,7 +427,10 @@ function normalizeCard(c){
     var d = out.created ? new Date(out.created) : (out.createdAt ? new Date(out.createdAt) : null);
     out.created = (d && !isNaN(d)) ? (d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate())) : todayLocal();
   }
-  if (!out.createdAt) { var t = new Date(out.created + 'T00:00:00').getTime(); out.createdAt = isNaN(t) ? Date.now() : t; }
+  out.createdAt = Number(out.createdAt) || 0;
+  if (!out.createdAt) { var t = new Date(out.created + 'T00:00:00').getTime(); out.createdAt = isNaN(t) ? 0 : t; }
+  // 舊資料若只有秒級時間戳，轉成毫秒
+  if (out.createdAt > 0 && out.createdAt < 1e11) out.createdAt = out.createdAt * 1000;
   return out;
 }
 function loadCards(){
@@ -460,39 +470,68 @@ function saveCards(list, changedId){
 
 /* ===================== 清單：搜尋／篩選／排序 ===================== */
 var BASE_CATS = ['客戶','廠商','合作夥伴','同事','其他'];
+function catOf(c){ return String(c.category == null ? '' : c.category).trim() || '其他'; }
 function refreshCategoryFilter(){
-  var sel = $('fCategory'), cur = sel.value;
+  var sel = $('fCategory'), cur = String(sel.value || '').trim();
   var cats = BASE_CATS.slice();
-  cards.forEach(function(c){ if (c.category && cats.indexOf(c.category) < 0) cats.push(c.category); });
-  sel.innerHTML = '<option value="">全部分類</option>' + cats.map(function(k){ return '<option value="' + esc(k) + '">' + esc(k) + '</option>'; }).join('');
+  cards.forEach(function(c){ var k = catOf(c); if (cats.indexOf(k) < 0) cats.push(k); });
+  if (cur && cats.indexOf(cur) < 0) cats.push(cur);
+  var counts = {};
+  cards.forEach(function(c){ var k = catOf(c); counts[k] = (counts[k] || 0) + 1; });
+  sel.innerHTML = '<option value="">全部分類（' + cards.length + '）</option>' + cats.map(function(k){ return '<option value="' + esc(k) + '">' + esc(k) + '（' + (counts[k] || 0) + '）</option>'; }).join('');
   sel.value = cur;
+  if (sel.selectedIndex < 0) sel.value = '';
   var cs = $('category'), cur2 = cs.value;
-  cs.innerHTML = cats.map(function(k){ return '<option>' + esc(k) + '</option>'; }).join('');
+  cs.innerHTML = cats.map(function(k){ return '<option value="' + esc(k) + '">' + esc(k) + '</option>'; }).join('');
   if (cur2) cs.value = cur2;
 }
 function digits(s){ return String(s || '').replace(/\D/g, ''); }
+function normText(v){ return String(v == null ? '' : v).toLowerCase().replace(/\s+/g, ' ').trim(); }
 function filtered(){
-  var q = $('q').value.trim().toLowerCase();
-  var qd = digits(q);
-  var cat = $('fCategory').value, from = $('fFrom').value, to = $('fTo').value, sort = $('fSort').value;
+  var qRaw = $('q').value || '';
+  var q = normText(qRaw);
+  var terms = q ? q.split(' ').filter(Boolean) : [];
+  var cat = String($('fCategory').value || '').trim(), from = $('fFrom').value, to = $('fTo').value, sort = $('fSort').value;
   var list = cards.filter(function(c){
-    if (cat && c.category !== cat) return false;
+    if (cat && catOf(c) !== cat) return false;
     if (from && c.created < from) return false;
     if (to && c.created > to) return false;
-    if (!q) return true;
-    var hay = [c.name, c.company, c.phone, c.mobile, c.email, c.notes].join(' ').toLowerCase();
-    if (hay.indexOf(q) >= 0) return true;
-    if (qd.length >= 3 && (digits(c.phone).indexOf(qd) >= 0 || digits(c.mobile).indexOf(qd) >= 0)) return true;
-    return false;
+    if (!terms.length) return true;
+    var fields = [c.name, c.company, c.title, c.phone, c.mobile, c.email, c.website, c.address, c.category, c.notes];
+    var hay = normText(fields.map(function(v){ return v == null ? '' : String(v); }).join(' '));
+    var hayNoSpace = hay.replace(/\s+/g, '');
+    var phoneDigits = digits(c.phone) + ' ' + digits(c.mobile);
+    return terms.every(function(t){
+      if (hay.indexOf(t) >= 0 || hayNoSpace.indexOf(t) >= 0) return true;
+      var td = digits(t);
+      if (td.length >= 3 && td.length === t.replace(/[\s\-()+]/g, '').length && phoneDigits.replace(' ', '').indexOf(td) >= 0) return true;
+      return false;
+    });
   });
-  var byName = function(a, b){ return String(a.name).localeCompare(String(b.name), 'zh-Hant'); };
+  var newestCmp = function(a, b){
+    return b.created.localeCompare(a.created) || ((Number(b.createdAt) || 0) - (Number(a.createdAt) || 0)) || String(b.id).localeCompare(String(a.id));
+  };
+  var byName = function(a, b){
+    var an = String(a.name || '').trim(), bn = String(b.name || '').trim();
+    return an.localeCompare(bn, 'zh-Hant') || String(a.company || '').localeCompare(String(b.company || ''), 'zh-Hant') || newestCmp(a, b);
+  };
   list.sort(function(a, b){
-    if (sort === 'oldest') return (a.createdAt - b.createdAt) || a.created.localeCompare(b.created);
+    if (sort === 'oldest') return -newestCmp(a, b) || String(a.id).localeCompare(String(b.id));
     if (sort === 'name') return byName(a, b);
-    if (sort === 'importance') return (parseInt(b.importance,10) - parseInt(a.importance,10)) || (b.createdAt - a.createdAt);
-    return (b.createdAt - a.createdAt) || b.created.localeCompare(a.created);
+    if (sort === 'importance') return ((Number(b.importance) || 0) - (Number(a.importance) || 0)) || newestCmp(a, b);
+    return newestCmp(a, b);
   });
   return list;
+}
+function activeFilterText(){
+  var parts = [];
+  var q = ($('q').value || '').trim();
+  var cat = String($('fCategory').value || '').trim();
+  if (q) parts.push('搜尋：「' + q + '」');
+  if (cat) parts.push('分類：' + cat);
+  if ($('fFrom').value) parts.push('起始日：' + $('fFrom').value);
+  if ($('fTo').value) parts.push('結束日：' + $('fTo').value);
+  return parts.join('、');
 }
 function stars(n){ n = parseInt(n,10) || 0; var s = ''; for (var i = 1; i <= 5; i++) s += i <= n ? '★' : '☆'; return s; }
 function render(){
@@ -501,6 +540,12 @@ function render(){
   $('countLabel').textContent = list.length === cards.length ? ('共 ' + cards.length + ' 張') : (list.length + ' / ' + cards.length + ' 張');
   var box = $('cards');
   $('empty').style.display = list.length ? 'none' : 'block';
+  if (!list.length) {
+    var ft = activeFilterText();
+    $('empty').innerHTML = (cards.length && ft)
+      ? ('目前篩選條件（' + esc(ft) + '）下沒有符合的名片，點上方「重設篩選」可顯示全部 ' + cards.length + ' 張。')
+      : '尚無符合的名片。<br>點右下角「＋ 新增名片」開始建立。';
+  }
   box.innerHTML = list.map(function(c){
     var meta = [];
     if (c.phone) meta.push('☎️ <a href="tel:' + esc(c.phone.replace(/[^\d+#*,;]/g,'')) + '">' + esc(c.phone) + '</a>');
@@ -1191,7 +1236,9 @@ function deleteCard(id){
 /* ===================== 事件 ===================== */
 function bind(){
   ['q','fCategory','fSort','fFrom','fTo'].forEach(function(id){
-    $(id).addEventListener('input', render); $(id).addEventListener('change', render);
+    ['input', 'change', 'search', 'keyup', 'compositionend', 'blur'].forEach(function(ev){
+      $(id).addEventListener(ev, function(){ render(); });
+    });
   });
   $('btnReset').addEventListener('click', function(){
     $('q').value = ''; $('fCategory').value = ''; $('fFrom').value = ''; $('fTo').value = ''; $('fSort').value = 'newest'; render();
@@ -1238,6 +1285,11 @@ function stopCamera(){
 }
 function closeCamera(){ stopCamera(); $('camModal').classList.remove('open'); }
 function nativeCamera(side){ pickTarget = side; $('fileCamera').click(); }
+function showNativeCameraPrompt(side){
+  camSide = side;
+  $('camFallback').style.display = 'flex';
+}
+function hideNativeCameraPrompt(){ $('camFallback').style.display = 'none'; }
 function layoutCamGuide(){
   var stage = $('camStage');
   var W = stage.clientWidth, H = stage.clientHeight;
@@ -1258,8 +1310,8 @@ async function openCamera(side){
     camStream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
   } catch (e) {
     camStream = null;
-    toast('無法開啟即時相機，改用系統相機', 2200);
-    nativeCamera(side);
+    // iOS Safari 在 await 之後呼叫 input.click() 會因缺少使用者手勢而被擋，改顯示按鈕讓使用者直接點
+    showNativeCameraPrompt(side);
     return;
   }
   var v = $('camVideo');
@@ -1405,6 +1457,8 @@ function applyCrop(){
   closeCropper();
 }
 function bindCameraCrop(){
+  $('btnNativeCam').addEventListener('click', function(){ hideNativeCameraPrompt(); nativeCamera(camSide || 'front'); });
+  $('btnNativeCamClose').addEventListener('click', hideNativeCameraPrompt);
   $('camClose').addEventListener('click', closeCamera);
   $('camShutter').addEventListener('click', captureCamera);
   $('camNative').addEventListener('click', function(){ var s = camSide; closeCamera(); nativeCamera(s); });
