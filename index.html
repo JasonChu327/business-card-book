@@ -125,6 +125,14 @@ details pre{white-space:pre-wrap;word-break:break-word;background:#f6f8fa;paddin
 .paste-box label{display:block;margin-bottom:4px;color:#1F4E79}
 .paste-box textarea{margin-top:6px;min-height:90px}
 .paste-box .row button{flex:1 1 30%;padding:10px 6px;font-size:.9rem}
+.ai-box{border:1px solid #d6e2ef;border-radius:10px;padding:8px 10px;margin:4px 0 8px;background:#fbf9ff}
+.ai-box summary{cursor:pointer;font-weight:600;color:#1F4E79}
+.key-row{display:flex;gap:6px}
+.key-row input{flex:1;min-width:0}
+.key-row button{flex:none;padding:8px 12px}
+.ai-badge{display:inline-block;font-size:.82rem;padding:4px 10px;border-radius:12px;margin-top:6px;background:#eef1f5;color:#374151}
+.ai-badge.on{background:#ede7fb;color:#4c2a9a}
+.msg .fallback-btn{display:block;margin-top:8px}
 </style>
 </head>
 <body>
@@ -219,6 +227,36 @@ details pre{white-space:pre-wrap;word-break:break-word;background:#f6f8fa;paddin
     <label class="check" for="ocrOverwrite" style="display:flex;align-items:center;gap:8px;margin:4px 0 10px;font-weight:500">
       <input type="checkbox" id="ocrOverwrite" checked style="width:20px;height:20px;flex:none"> 重新辨識時覆蓋現有欄位
     </label>
+    <details class="ai-box" id="aiBox">
+      <summary>✨ AI 視覺辨識（Gemini，推薦）</summary>
+      <div class="ai-badge" id="aiBadge"></div>
+      <div class="form-group" style="margin-top:8px">
+        <label for="geminiKey">Gemini API Key</label>
+        <div class="key-row">
+          <input type="password" id="geminiKey" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="貼上 Gemini API Key">
+          <button type="button" class="btn-light" id="btnToggleKey" aria-label="顯示或隱藏 Key">👁️</button>
+        </div>
+        <div class="row" style="margin-top:6px">
+          <button type="button" id="btnSaveKey">儲存 Key</button>
+          <button type="button" class="btn-secondary" id="btnClearKey">清除 Key</button>
+        </div>
+        <div class="hint">API Key 僅儲存在你的手機本機，不會上傳至其他伺服器。</div>
+        <div class="hint"><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">前往 Google AI Studio 免費申請 API Key ↗</a></div>
+        <div class="small" id="keyStatus"></div>
+      </div>
+      <label class="check" for="geminiPrefer" style="display:flex;align-items:center;gap:8px;margin:6px 0;font-weight:500">
+        <input type="checkbox" id="geminiPrefer" style="width:20px;height:20px;flex:none"> 優先使用 Gemini AI 視覺辨識
+      </label>
+      <div class="form-group">
+        <label for="geminiModel">Gemini 模型</label>
+        <select id="geminiModel">
+          <option value="gemini-2.5-flash" selected>gemini-2.5-flash（預設，推薦）</option>
+          <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+          <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite</option>
+        </select>
+      </div>
+    </details>
+    <div class="ai-badge" id="aiBadgeTop" style="margin-bottom:6px"></div>
     <button type="button" class="btn-ocr" id="btnOcr" style="width:100%">🔎 開始 OCR 辨識並自動填入</button>
     <div class="progress-wrap" id="progWrap">
       <div class="progress"><div id="progBar"></div></div>
@@ -981,6 +1019,15 @@ var ocrRunning = false;
 async function runOcr(){
   if (ocrRunning) return;
   hideMsg('ocrMsg');
+  var useGemini = geminiActive() && !forceTesseractOnce;
+  forceTesseractOnce = false;
+  if (useGemini) {
+    if (!photos.front) {
+      showMsg('ocrMsg', 'err', '尚未選擇名片正面照片（正面必填）。\n建議：請先按「📷 拍照」或「🖼️ 相簿」選擇正面；反面為選填。');
+      return;
+    }
+    return runGeminiOcr();
+  }
   if (!photos.front) {
     showMsg('ocrMsg', 'err', '尚未選擇名片正面照片（正面必填）。\n建議：請先按「📷 拍照」或「🖼️ 相簿」選擇正面；反面為選填。');
     return;
@@ -1453,8 +1500,239 @@ function bindPaste(){
   $('btnPasteClear').addEventListener('click', function(){ $('pasteText').value = ''; $('pasteHint').style.display = 'none'; });
 }
 
+
+/* ===================== Gemini AI 視覺辨識 ===================== */
+var GEMINI_KEY_STORE = 'bcb_gemini_key';
+var GEMINI_PREFER_STORE = 'bcb_gemini_prefer';
+var GEMINI_MODEL_STORE = 'bcb_gemini_model';
+var AI_START = '--- AI 辨識原文 ---';
+var AI_END = '--- AI 辨識原文結束 ---';
+var AI_BLOCK_RE = /\n*--- AI 辨識原文 ---[\s\S]*?--- AI 辨識原文結束 ---\n*/g;
+var forceTesseractOnce = false;
+function getGeminiKey(){ try { return (localStorage.getItem(GEMINI_KEY_STORE) || '').trim(); } catch(e){ return ''; } }
+function geminiActive(){ return !!getGeminiKey() && $('geminiPrefer').checked; }
+function refreshAiBadge(){
+  var on = geminiActive();
+  var text = on ? '✨ 目前模式：Gemini AI 視覺辨識（高準確率）' : '目前模式：本機免費 Tesseract OCR（填入免費 Gemini Key 可大幅提升中文辨識率）';
+  ['aiBadge', 'aiBadgeTop'].forEach(function(id){ var el = $(id); el.textContent = text; el.className = 'ai-badge' + (on ? ' on' : ''); });
+}
+function initGeminiUI(){
+  var key = getGeminiKey();
+  $('geminiKey').value = key;
+  var pref = null;
+  try { pref = localStorage.getItem(GEMINI_PREFER_STORE); } catch(e){}
+  $('geminiPrefer').checked = key ? (pref === null ? true : pref === '1') : false;
+  var model = null;
+  try { model = localStorage.getItem(GEMINI_MODEL_STORE); } catch(e){}
+  if (model && Array.prototype.some.call($('geminiModel').options, function(o){ return o.value === model; })) $('geminiModel').value = model;
+  refreshAiBadge();
+}
+function bindGemini(){
+  $('btnToggleKey').addEventListener('click', function(){
+    var i = $('geminiKey');
+    i.type = i.type === 'password' ? 'text' : 'password';
+  });
+  $('btnSaveKey').addEventListener('click', function(){
+    var v = $('geminiKey').value.trim();
+    if (!v) { $('keyStatus').textContent = '請先輸入 API Key。'; return; }
+    try {
+      localStorage.setItem(GEMINI_KEY_STORE, v);
+      localStorage.setItem(GEMINI_PREFER_STORE, '1');
+    } catch(e) { $('keyStatus').textContent = '儲存失敗：' + ((e && e.message) || e); return; }
+    $('geminiKey').value = v;
+    $('geminiKey').type = 'password';
+    $('geminiPrefer').checked = true;
+    $('keyStatus').textContent = '已儲存 API Key（僅存在本機）。';
+    refreshAiBadge();
+  });
+  $('btnClearKey').addEventListener('click', function(){
+    try { localStorage.removeItem(GEMINI_KEY_STORE); localStorage.removeItem(GEMINI_PREFER_STORE); } catch(e){}
+    $('geminiKey').value = '';
+    $('geminiPrefer').checked = false;
+    $('keyStatus').textContent = '已清除 API Key，改用本機 Tesseract OCR。';
+    refreshAiBadge();
+  });
+  $('geminiPrefer').addEventListener('change', function(){
+    try { localStorage.setItem(GEMINI_PREFER_STORE, this.checked ? '1' : '0'); } catch(e){}
+    refreshAiBadge();
+  });
+  $('geminiModel').addEventListener('change', function(){
+    try { localStorage.setItem(GEMINI_MODEL_STORE, this.value); } catch(e){}
+  });
+}
+var GEMINI_PROMPT = [
+  'You are an expert business card reader. Read ALL text on the business card image(s). The first image is the front; if a second image is provided, it is the back.',
+  'Return STRICT JSON only, with exactly these keys:',
+  '{ "name": "", "company": "", "title": "", "phone": "", "mobile": "", "email": "", "website": "", "address": "", "fax": "", "other_notes": "", "raw_text": "" }',
+  'Rules:',
+  '- Preserve the printed script exactly (Traditional Chinese, Simplified Chinese, English, Japanese, Vietnamese). Do not translate or convert between Traditional and Simplified.',
+  '- If there are multiple company names (e.g. group company and subsidiary), join them with " / " in "company".',
+  '- Put the primary office landline in "phone" and the primary personal mobile number in "mobile". Keep extensions.',
+  '- Put fax numbers in "fax". Put service, complaint, hotline or other secondary phone numbers in "other_notes". NEVER put fax or service/complaint numbers in "phone" or "mobile".',
+  '- Remove stray spaces inside Chinese/Japanese names (e.g. "方   进" -> "方进").',
+  '- Never invent or guess missing fields; use "" for anything not printed on the card.',
+  '- "raw_text": all text visible on the card(s), line by line, separated by \\n. If both sides are provided, prefix with 【正面】 and 【反面】.',
+  '- "other_notes": also include other useful printed info such as department, messaging IDs or social accounts, separated by "; ".'
+].join('\n');
+function geminiError(kind, status, detail){
+  var e = new Error(kind); e.status = status; e.detail = detail || ''; return e;
+}
+async function callGemini(model, key, parts){
+  var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(key);
+  var body = {
+    contents: [{ role: 'user', parts: parts }],
+    generationConfig: { responseMimeType: 'application/json', temperature: 0 }
+  };
+  var ctrl = window.AbortController ? new AbortController() : null;
+  var timedOut = false;
+  var timer = setTimeout(function(){ timedOut = true; if (ctrl) ctrl.abort(); }, 60000);
+  var resp;
+  try {
+    resp = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctrl ? ctrl.signal : undefined });
+  } catch (e) {
+    clearTimeout(timer);
+    throw geminiError(timedOut ? 'TIMEOUT' : 'NETWORK', 0, (e && e.message) || String(e));
+  }
+  clearTimeout(timer);
+  var txt = await resp.text();
+  if (!resp.ok) {
+    var detail = '';
+    try { var j = JSON.parse(txt); detail = (j.error && j.error.message) || ''; } catch(e){ detail = txt.slice(0, 200); }
+    throw geminiError('HTTP', resp.status, detail);
+  }
+  var data;
+  try { data = JSON.parse(txt); } catch(e) { throw geminiError('BAD_RESPONSE', resp.status, '回應不是有效 JSON'); }
+  var cand = data.candidates && data.candidates[0];
+  var out = cand && cand.content && cand.content.parts ? cand.content.parts.map(function(p){ return p.text || ''; }).join('') : '';
+  if (!out) throw geminiError('EMPTY', resp.status, (cand && cand.finishReason) || (data.promptFeedback && data.promptFeedback.blockReason) || '');
+  return out;
+}
+function parseGeminiJson(out){
+  var t = String(out).trim().replace(/^`{3}(?:json)?\s*/i, '').replace(/\s*`{3}$/, '');
+  var obj;
+  try { obj = JSON.parse(t); }
+  catch(e) {
+    var a = t.indexOf('{'), b = t.lastIndexOf('}');
+    if (a >= 0 && b > a) { try { obj = JSON.parse(t.slice(a, b + 1)); } catch(e2){} }
+  }
+  if (!obj || typeof obj !== 'object') {
+    var p = parseCardText(t);
+    p.raw_text = t; p.fax = ''; p.other_notes = '';
+    return p;
+  }
+  var str = function(v){ return v == null ? '' : (Array.isArray(v) ? v.join(' / ') : String(v)).trim(); };
+  return {
+    name: str(obj.name), company: str(obj.company), title: str(obj.title),
+    phone: str(obj.phone), mobile: str(obj.mobile), email: str(obj.email),
+    website: str(obj.website), address: str(obj.address),
+    fax: str(obj.fax), other_notes: str(obj.other_notes), raw_text: str(obj.raw_text)
+  };
+}
+function jpegBase64Part(dataUrl){
+  var m = /^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/.exec(dataUrl || '');
+  if (!m) throw geminiError('IMAGE', 0, '圖片不是 canvas 產生的 base64');
+  return { inline_data: { mime_type: 'image/jpeg', data: m[2] } };
+}
+function showGeminiError(e){
+  var status = e && e.status;
+  var msg;
+  if (e && e.message === 'TIMEOUT') msg = 'Gemini AI 辨識逾時（超過 60 秒）。\n建議：確認網路穩定後重試，或改用本機 Tesseract 辨識。';
+  else if (e && e.message === 'NETWORK') msg = '無法連線到 Gemini API（網路錯誤）。\n建議：確認手機已連上網路、未使用封鎖 Google 服務的網路或 VPN，或改用本機 Tesseract 辨識。';
+  else if (status === 400 || status === 401 || status === 403) msg = 'Gemini API Key 無效或沒有權限（HTTP ' + status + '）。\n建議：到 Google AI Studio 確認或重新申請 API Key，並在上方「✨ AI 視覺辨識」設定中重新儲存；也可以先改用本機 Tesseract 辨識。';
+  else if (status === 429) msg = 'Gemini API 已達使用額度或請求太頻繁（HTTP 429）。\n建議：稍後再試、到 Google AI Studio 查看額度，或改用本機 Tesseract 辨識。';
+  else if (status === 404) msg = '找不到指定的 Gemini 模型（HTTP 404），備援模型也無法使用。\n建議：在設定中改選其他模型，或改用本機 Tesseract 辨識。';
+  else if (status >= 500) msg = 'Gemini 服務暫時發生錯誤（HTTP ' + status + '）。\n建議：稍後再試，或改用本機 Tesseract 辨識。';
+  else if (e && e.message === 'EMPTY') msg = 'Gemini 沒有回傳辨識結果' + (e.detail ? '（' + e.detail + '）' : '') + '。\n建議：重新拍攝較清楚的照片，或改用本機 Tesseract 辨識。';
+  else if (e && e.message === 'IMAGE') msg = '圖片格式不正確，無法送給 Gemini。\n建議：清除照片後重新選擇，或改用本機 Tesseract 辨識。';
+  else msg = 'Gemini AI 辨識失敗' + (status ? '（HTTP ' + status + '）' : '') + '。\n建議：稍後再試，或改用本機 Tesseract 辨識。';
+  if (e && e.detail && /HTTP|NETWORK|TIMEOUT/.test(e.message)) msg += '\n詳細：' + String(e.detail).slice(0, 200);
+  var el = $('ocrMsg');
+  el.className = 'msg show err';
+  el.textContent = msg;
+  var b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'btn-ocr fallback-btn';
+  b.id = 'btnFallbackTess';
+  b.textContent = '改用本機 Tesseract 辨識';
+  b.addEventListener('click', function(){
+    forceTesseractOnce = true;
+    runOcr();
+  });
+  el.appendChild(b);
+}
+async function runGeminiOcr(){
+  var key = getGeminiKey();
+  var model = $('geminiModel').value || 'gemini-2.5-flash';
+  ocrRunning = true;
+  $('btnOcr').disabled = true;
+  $('progWrap').classList.add('show');
+  try {
+    setProgress(0.1, '準備圖片…');
+    var parts = [{ text: GEMINI_PROMPT }];
+    var front = await enhanceForOcr(photos.front);
+    parts.push({ text: 'Front side:' });
+    parts.push(jpegBase64Part(front));
+    if (photos.back) {
+      var back = await enhanceForOcr(photos.back);
+      parts.push({ text: 'Back side:' });
+      parts.push(jpegBase64Part(back));
+    }
+    setProgress(0.35, 'Gemini AI 辨識中（' + model + '）…');
+    var out;
+    try {
+      out = await callGemini(model, key, parts);
+    } catch (e) {
+      if (e && e.status === 404) {
+        var alt = model === 'gemini-2.0-flash' ? 'gemini-2.5-flash' : 'gemini-2.0-flash';
+        setProgress(0.5, '模型 ' + model + ' 不可用，改用 ' + alt + ' 重試…');
+        out = await callGemini(alt, key, parts);
+      } else throw e;
+    }
+    setProgress(0.9, '整理辨識結果…');
+    var g = parseGeminiJson(out);
+    var parsed = { name: g.name, company: g.company, title: g.title, phone: g.phone, mobile: g.mobile, email: g.email, website: g.website, address: g.address };
+    if (g.raw_text) {
+      var local = parseCardText(g.raw_text);
+      ['name','company','title','phone','mobile','email','website','address'].forEach(function(f){ if (!parsed[f] && local[f]) parsed[f] = local[f]; });
+    }
+    var digits = function(v){ return String(v || '').replace(/\D/g, ''); };
+    ['phone', 'mobile'].forEach(function(f){ if (parsed[f] && g.fax && digits(parsed[f]) === digits(g.fax)) parsed[f] = ''; });
+    var r = fillFromParsed(parsed);
+    var bodyLines = [];
+    if (g.raw_text) bodyLines.push(g.raw_text);
+    if (g.fax) bodyLines.push('傳真：' + g.fax);
+    if (g.other_notes) bodyLines.push('其他：' + g.other_notes);
+    if (!bodyLines.length) bodyLines.push('（AI 未回傳原文）');
+    var block = AI_START + '\n' + bodyLines.join('\n') + '\n' + AI_END;
+    var notes = $('notes').value;
+    var cleaned = notes.replace(AI_BLOCK_RE, '').replace(/\n{3,}/g, '\n\n').trim();
+    if (r.overwrite || cleaned === notes.trim()) $('notes').value = (cleaned ? cleaned + '\n\n' : '') + block;
+    else if (notes.indexOf(bodyLines.join('\n')) < 0) $('notes').value = notes.replace(/\s+$/, '') + '\n\n' + block;
+    $('rawText').textContent = block;
+    $('rawWrap').style.display = '';
+    setProgress(1, 'Gemini AI 辨識完成');
+    var msg = 'Gemini AI 辨識完成。已自動填入：' + (r.filled.length ? r.filled.map(function(f){ return FILL_LABELS[f]; }).join('、') : '（無可填入的新欄位）');
+    if (r.overwrote.length) msg += '\n已覆蓋原有內容：' + r.overwrote.map(function(f){ return FILL_LABELS[f]; }).join('、');
+    if (r.kept.length) msg += '\n已有內容而保留原值：' + r.kept.map(function(f){ return FILL_LABELS[f]; }).join('、');
+    var extras = [];
+    if (g.fax) extras.push('傳真 ' + g.fax);
+    if (g.other_notes) extras.push(g.other_notes);
+    if (extras.length) msg += '\n其他資訊（傳真／服務／投訴電話等）已保留在備註的 AI 辨識原文中：' + extras.join('、');
+    msg += '\nAI 辨識原文已寫入「備註」，請檢查並修正欄位後再儲存。';
+    showMsg('ocrMsg', 'ok', msg);
+  } catch (e) {
+    setProgress(0, 'Gemini AI 辨識失敗');
+    showGeminiError(e);
+  } finally {
+    ocrRunning = false;
+    $('btnOcr').disabled = false;
+  }
+}
+
 setupPWA();
 loadCards();
+bindGemini();
+initGeminiUI();
 bindPaste();
 bindCameraCrop();
 bind();
