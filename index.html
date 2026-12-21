@@ -185,6 +185,9 @@ details pre{white-space:pre-wrap;word-break:break-word;background:#f6f8fa;paddin
       </select>
       <div class="hint" id="langHint">預設只載入「繁中＋英文」；按下辨識時才下載語言模型，避免手機記憶體不足。</div>
     </div>
+    <label class="check" for="ocrOverwrite" style="display:flex;align-items:center;gap:8px;margin:4px 0 10px;font-weight:500">
+      <input type="checkbox" id="ocrOverwrite" checked style="width:20px;height:20px;flex:none"> 重新辨識時覆蓋現有欄位
+    </label>
     <button type="button" class="btn-ocr" id="btnOcr" style="width:100%">🔎 開始 OCR 辨識並自動填入</button>
     <div class="progress-wrap" id="progWrap">
       <div class="progress"><div id="progBar"></div></div>
@@ -403,7 +406,7 @@ function render(){
 }
 
 /* ===================== 圖片：canvas 前處理 ===================== */
-var MAX_EDGE = 1600;
+var MAX_EDGE = 2000; // OCR 用解析度（最長邊）
 function decodeImage(file){
   return new Promise(function(resolve, reject){
     var url = URL.createObjectURL(file);
@@ -442,6 +445,48 @@ function fileToJpeg(file, maxEdge, quality){
       if (!url || url.indexOf('data:image/jpeg') !== 0 || url.length < 100) throw new Error('canvas');
       return url;
     }catch(e){ URL.revokeObjectURL(d.url); throw e; }
+  });
+}
+// OCR 專用：由彩色預覽圖經 canvas 產生灰階＋保守對比增強的乾淨 JPEG base64（預覽仍為彩色）
+function enhanceForOcr(dataUrl){
+  return new Promise(function(resolve){
+    if (!dataUrl) return resolve(dataUrl);
+    var img = new Image();
+    img.onload = function(){
+      try{
+        var c = drawToCanvas(img, img.naturalWidth, img.naturalHeight, MAX_EDGE);
+        var ctx = c.getContext('2d');
+        var id = ctx.getImageData(0, 0, c.width, c.height), d = id.data;
+        var n = d.length / 4, hist = new Uint32Array(256), g = new Uint8Array(n);
+        for (var i = 0, j = 0; i < d.length; i += 4, j++) {
+          var y = (d[i] * 299 + d[i+1] * 587 + d[i+2] * 114) / 1000 | 0;
+          g[j] = y; hist[y]++;
+        }
+        // 以 1% / 99% 百分位做線性拉伸，避免少數極暗／極亮像素主導
+        var lo = 0, hi = 255, acc = 0, cut = n * 0.01;
+        for (var a = 0; a < 256; a++) { acc += hist[a]; if (acc >= cut) { lo = a; break; } }
+        acc = 0;
+        for (var b = 255; b >= 0; b--) { acc += hist[b]; if (acc >= cut) { hi = b; break; } }
+        var range = hi - lo;
+        var scale = range > 20 ? Math.min(1.6, 255 / range) : 1.15; // 保守上限
+        // 若原本對比已很好（範圍接近全幅），不要過度增強
+        if (range > 220) scale = Math.min(scale, 1.1);
+        var lut = new Uint8Array(256);
+        for (var v = 0; v < 256; v++) {
+          var o = (v - lo) * scale;
+          // 輕微 S 曲線提高文字邊緣
+          o = o < 0 ? 0 : o > 255 ? 255 : o;
+          lut[v] = Math.round(o);
+        }
+        for (var k = 0, q = 0; k < d.length; k += 4, q++) { var val = lut[g[q]]; d[k] = d[k+1] = d[k+2] = val; d[k+3] = 255; }
+        ctx.putImageData(id, 0, 0);
+        var out = c.toDataURL('image/jpeg', 0.92);
+        c.width = 0; c.height = 0;
+        resolve(out && out.indexOf('data:image/jpeg') === 0 ? out : dataUrl);
+      }catch(e){ resolve(dataUrl); }
+    };
+    img.onerror = function(){ resolve(dataUrl); };
+    img.src = dataUrl;
   });
 }
 // 既有 dataURL 重新縮圖（儲存用縮圖）
@@ -705,7 +750,7 @@ function collapseCjk(l){
 var EMAIL_RE = /[A-Z0-9._%+\-]+\s?@\s?[A-Z0-9\-]+(?:\s?\.\s?[A-Z0-9\-]+)*\s?\.\s?[A-Z]{2,}/i;
 var URL_RE = /(?:https?:\/\/)?(?:www\.)?[A-Z0-9\-]+(?:\.[A-Z0-9\-]+)*\.(?:com|net|org|tw|vn|jp|cn|hk|io|co|biz|info|me|cc|asia)(?:\.[a-z]{2})?(?:\/[^\s]*)?/i;
 var COMPANY_RE = /(股份有限公司|有限公司|公司|企業|實業|科技|工業|集團|控股|株式會社|株式会社|有限会社|公司|公司|Co\.,?\s*Ltd|Co\.?\s*,?\s*Ltd|\bLtd\b|\bInc\b|\bCorp|Corporation|Company|\bLLC\b|\bJSC\b|C[ÔO]NG\s*TY|TNHH|C[ỔO]\s*PH[ẦA]N|集團|会社)/i;
-var TITLE_RE = /(董事長|副董事長|總經理|副總經理|副總|總監|協理|經理|副理|襄理|處長|副處長|部長|課長|組長|主任|專員|工程師|技師|助理|秘書|業務|顧問|代表|負責人|廠長|店長|設計師|管理師|CEO|CTO|CFO|COO|President|Vice\s*President|Director|Manager|Engineer|Supervisor|Sales|Purchasing|Assistant|Chairman|Founder|Officer|Executive|Specialist|Consultant|Representative|部長|課長|係長|主任|社長|専務|常務|取締役|Gi[áa]m\s*[đd][ốo]c|Tr[uư][ởo]ng\s*ph[òo]ng|Ph[óo]\s*gi[áa]m|Nh[âa]n\s*vi[êe]n|Chuy[êe]n\s*vi[êe]n)/i;
+var TITLE_RE = /(董事長|副董事長|總經理|副總經理|副總|總監|总监|協理|經理|经理|副总|副總|总经理|总监|业务部长|销售总监|销售经理|业务总监|部长|副理|襄理|處長|副處長|部長|課長|組長|主任|專員|工程師|技師|助理|秘書|業務|顧問|代表|負責人|廠長|店長|設計師|管理師|CEO|CTO|CFO|COO|President|Vice\s*President|Director|Manager|Engineer|Supervisor|Sales|Purchasing|Assistant|Chairman|Founder|Officer|Executive|Specialist|Consultant|Representative|部長|課長|係長|主任|社長|専務|常務|取締役|Gi[áa]m\s*[đd][ốo]c|Tr[uư][ởo]ng\s*ph[òo]ng|Ph[óo]\s*gi[áa]m|Nh[âa]n\s*vi[êe]n|Chuy[êe]n\s*vi[êe]n)/i;
 var ADDR_RE = /(路|街|巷|弄|號|号|樓|楼|段|區|区|鄉|鎮|村|里|鄰|縣|県|市|大道|工業區|Address|Addr|Street|\bSt\.|Road|\bRd\.|Ave|District|Ward|Floor|\b\d+F\b|Đường|Phường|Quận|Tầng|丁目|番地)/i;
 var PHONE_LABEL_FAX = /(fax|facsimile|傳真|传真|FAX|Fax|F\s*[:：]|ファックス|ＦＡＸ)/i;
 var MOBILE_LABEL = /(手機|手机|行動|行動電話|mobile|cell|\bM\s*[:：.]|携帯|\bHP\b|ĐTDĐ|Di\s*động|DĐ)/i;
@@ -731,12 +776,15 @@ function classifyNumber(raw, line){
   return 'phone';
 }
 function extractPhones(lines){
-  var phones = [], mobiles = [], faxes = [];
-  var NUM_RE = /(?:\+?\d{1,3}[\s\-.]?)?(?:\(\d{1,4}\)[\s\-.]?)?\d{1,4}(?:[\s\-.]\d{2,4}){1,3}(?:\s*(?:ext|EXT|Ext|分機|#)\s*\.?\s*\d{1,6})?/g;
+  var phones = [], mobiles = [], faxes = [], secondary = [];
+  // 允許無分隔的連續號碼（如大陸手機 13760499524），也允許空白、橫線、括號分隔
+  var NUM_RE = /(?:\+?\d{1,3}[\s\-.]?)?(?:\(\d{1,4}\)[\s\-.]?)?\d{1,4}(?:[\s\-.]\d{2,8}){1,3}(?:\s*(?:ext|EXT|Ext|分機|分机|#)\s*\.?\s*\d{1,6})?|\+?\d{7,15}/g;
+  var SECONDARY_LABEL = /(投诉|投訴|服务电话|服務電話|服务热线|服務熱線|客服|热线|熱線|监督|監督|举报|舉報)/;
   lines.forEach(function(line){
     var l = toHalfWidth(line);
     if (EMAIL_RE.test(l)) l = l.replace(new RegExp(EMAIL_RE.source, 'gi'), ' ');
     var isFaxLine = PHONE_LABEL_FAX.test(l);
+    var isSecondaryLine = SECONDARY_LABEL.test(l);
     var m;
     NUM_RE.lastIndex = 0;
     while ((m = NUM_RE.exec(l))) {
@@ -744,23 +792,35 @@ function extractPhones(lines){
       var d = raw.replace(/\D/g, '');
       if (d.length < 7 || d.length > 15) continue;
       if (/^\d{4}[\-\/]\d{1,2}[\-\/]\d{1,2}$/.test(raw.trim())) continue; // 日期
-      // 統編（8 碼）且無分隔
-      if (d.length === 8 && /^\d{8}$/.test(raw.trim()) && /統編|統一編號|Tax/i.test(l)) continue;
+      if (d.length === 8 && /^\d{8}$/.test(raw.trim()) && /統編|統一編號|统一社会信用|Tax/i.test(l)) continue;
       var before = l.slice(0, m.index);
       var seg = before.split(/[\/|;,、]/).pop();
-      var faxHere = PHONE_LABEL_FAX.test(seg) || (isFaxLine && !TEL_LABEL.test(seg) && !MOBILE_LABEL.test(seg));
       var val = cleanPhone(raw);
-      if (faxHere) { faxes.push(val); continue; }
-      var kind = MOBILE_LABEL.test(seg) && !TEL_LABEL.test(seg) ? 'mobile' : (TEL_LABEL.test(seg) && !MOBILE_LABEL.test(seg) ? classifyNumber(raw, '') : classifyNumber(raw, l));
+      var faxHere = PHONE_LABEL_FAX.test(seg) || (isFaxLine && !TEL_LABEL.test(seg) && !MOBILE_LABEL.test(seg));
+      if (faxHere) { if (faxes.indexOf(val) < 0) faxes.push(val); continue; }
+      // 投诉电话／服务电话等次要號碼：不作為主要電話／手機
+      if (isSecondaryLine) { if (secondary.indexOf(val) < 0) secondary.push(val); continue; }
+      var isCnMobile = /^(?:\+?86)?1[3-9]\d{9}$/.test(d) || /^(?:\+?86)?1[3-9]\d{9}$/.test(raw.replace(/\D/g, ''));
+      var kind;
+      if (isCnMobile) kind = 'mobile';
+      else if (MOBILE_LABEL.test(seg) && !TEL_LABEL.test(seg)) kind = 'mobile';
+      else if (TEL_LABEL.test(seg) && !MOBILE_LABEL.test(seg)) kind = classifyNumber(raw, '');
+      else kind = classifyNumber(raw, l);
+      // 大陸市話：0 + 2~3 碼區碼 + 7~8 碼
+      if (kind !== 'mobile' && /^0\d{2,3}\d{7,8}$/.test(d) && !/^09/.test(d)) kind = 'phone';
       if (kind === 'mobile') { if (mobiles.indexOf(val) < 0) mobiles.push(val); }
       else { if (phones.indexOf(val) < 0) phones.push(val); }
     }
   });
-  return { phones: phones, mobiles: mobiles, faxes: faxes };
+  return { phones: phones, mobiles: mobiles, faxes: faxes, secondary: secondary };
 }
 function stripNoise(line){
   return line.replace(/^[^\p{L}\p{N}+(]+/u, '').replace(/[^\p{L}\p{N}.)）]+$/u, '').trim();
 }
+var RAW_START = '--- OCR 原始文字 ---';
+var RAW_END = '--- OCR 原始文字結束 ---';
+var RAW_BLOCK_RE = /\n*--- OCR 原始文字 ---[\s\S]*?--- OCR 原始文字結束 ---\n*/g;
+var OLD_RAW_BLOCK_RE = /\n*【正面 OCR】[\s\S]*$/g;
 function parseCardText(text){
   var res = { name: '', company: '', title: '', phone: '', mobile: '', email: '', website: '', address: '' };
   JP_CONTEXT = /[\u3040-\u30FF]|株式會社|株式会社|有限会社|〒/.test(String(text || ''));
@@ -781,6 +841,7 @@ function parseCardText(text){
   var ph = extractPhones(lines);
   res.phone = ph.phones[0] || '';
   res.mobile = ph.mobiles[0] || '';
+  res.extra = (ph.faxes || []).map(function(v){ return '傳真 ' + v; }).concat((ph.secondary || []).map(function(v){ return '服務／投訴電話 ' + v; }));
   if (!res.phone && ph.phones.length === 0 && ph.mobiles.length > 1) { /* 只有多支手機 */ }
   // 地址
   var addrLines = lines.filter(function(l){
@@ -789,10 +850,21 @@ function parseCardText(text){
     if (COMPANY_RE.test(l) && !/\d/.test(l)) return false;
     return l.length >= 5;
   });
-  if (addrLines.length) res.address = stripNoise(addrLines.sort(function(a, b){ return b.length - a.length; })[0]).replace(/^(地址|Address|ADD|Add)\s*[:：]?\s*/i, '');
+  if (addrLines.length) {
+    var labeled = addrLines.filter(function(l){ return /^(地址|地址|Address|Addr|ADD|Add|住所|Địa\s*chỉ)\s*[:：]?/i.test(l); });
+    var pick = labeled.length ? labeled[0] : addrLines.sort(function(a, b){ return b.length - a.length; })[0];
+    res.address = stripNoise(pick).replace(/^(地址|Address|Addr|ADD|Add|住所)\s*[:：]?\s*/i, '');
+  }
   // 公司
   var comp = lines.filter(function(l){ return COMPANY_RE.test(l) && !EMAIL_RE.test(l) && addrLines.indexOf(l) < 0 && l.length <= 60; });
-  if (comp.length) res.company = stripNoise(comp[0]);
+  if (comp.length) {
+    var comps = [];
+    comp.forEach(function(l){
+      var v = stripNoise(l).replace(/^(公司|Company)\s*[:：]\s*/i, '');
+      if (v && comps.indexOf(v) < 0) comps.push(v);
+    });
+    res.company = comps.join(' / ');
+  }
   // 職稱
   var titleLines = lines.filter(function(l){ return TITLE_RE.test(l) && !EMAIL_RE.test(l) && comp.indexOf(l) < 0 && addrLines.indexOf(l) < 0 && l.length <= 40; });
   var nameCandidates = [];
@@ -859,7 +931,7 @@ async function runOcr(){
       };
       setProgress(base + 0.01, (side === 'front' ? '正面' : '反面') + '辨識中…');
       // 只傳 canvas 轉出的乾淨 JPEG base64 字串，不傳 File/Blob
-      var imgData = photos[side];
+      var imgData = await enhanceForOcr(photos[side]);
       if (typeof imgData !== 'string' || imgData.indexOf('data:image/') !== 0) throw new Error('IMAGE_NOT_CLEAN');
       var r = await withTimeout(w.recognize(imgData), 180000, 'RECOGNIZE_TIMEOUT');
       texts.push({ side: side, text: (r && r.data && r.data.text) || '' });
@@ -872,22 +944,35 @@ async function runOcr(){
       return;
     }
     var parsed = parseCardText(texts.map(function(t){ return t.text; }).join('\n'));
-    var filled = [], kept = [];
+    var overwrite = $('ocrOverwrite').checked;
+    var filled = [], kept = [], overwrote = [];
     ['name','company','title','phone','mobile','email','website','address'].forEach(function(f){
       if (!parsed[f]) return;
-      if (!$(f).value.trim()) { $(f).value = parsed[f]; filled.push(f); }
-      else if ($(f).value.trim() !== parsed[f]) kept.push(f);
+      var cur = $(f).value.trim();
+      if (!cur) { $(f).value = parsed[f]; filled.push(f); }
+      else if (cur === parsed[f]) { /* 相同，不變 */ }
+      else if (overwrite) { $(f).value = parsed[f]; overwrote.push(f); }
+      else kept.push(f);
     });
     // 原始文字完整保留在備註
-    var rawBlock = texts.map(function(t){ return (t.side === 'front' ? '【正面 OCR】' : '【反面 OCR】') + '\n' + t.text.trim(); }).join('\n');
+    var rawBody = texts.map(function(t){ return (t.side === 'front' ? '【正面 OCR】' : '【反面 OCR】') + '\n' + t.text.trim(); }).join('\n');
+    var rawBlock = RAW_START + '\n' + rawBody + '\n' + RAW_END;
     var notes = $('notes').value;
-    if (notes.indexOf(rawBlock) < 0) $('notes').value = (notes.trim() ? notes.replace(/\s+$/, '') + '\n\n' : '') + rawBlock;
+    // 移除先前的 OCR 原始文字區塊（新格式與舊格式），避免重複
+    var cleaned = notes.replace(RAW_BLOCK_RE, '').replace(OLD_RAW_BLOCK_RE, '').replace(/\n{3,}/g, '\n\n').trim();
+    if (overwrite || cleaned === notes.trim()) {
+      $('notes').value = (cleaned ? cleaned + '\n\n' : '') + rawBlock;
+    } else if (notes.indexOf(rawBody) < 0) {
+      $('notes').value = notes.replace(/\s+$/, '') + '\n\n' + rawBlock;
+    }
     $('rawText').textContent = rawBlock;
     $('rawWrap').style.display = '';
     var labelMap = { name:'姓名', company:'公司', title:'職稱', phone:'電話', mobile:'手機', email:'Email', website:'網址', address:'地址' };
     var msg = '辨識完成。已自動填入：' + (filled.length ? filled.map(function(f){ return labelMap[f]; }).join('、') : '（無可填入的新欄位）');
+    if (overwrote.length) msg += '\n已覆蓋原有內容：' + overwrote.map(function(f){ return labelMap[f]; }).join('、');
     if (kept.length) msg += '\n已有內容而保留原值：' + kept.map(function(f){ return labelMap[f]; }).join('、');
-    msg += '\nOCR 原始文字已附加到「備註」，請檢查並修正欄位後再儲存。';
+    if (parsed.extra && parsed.extra.length) msg += '\n其他電話（傳真／服務／投訴電話）保留在備註的 OCR 原始文字中：' + parsed.extra.join('、');
+    msg += '\nOCR 原始文字已寫入「備註」，請檢查並修正欄位後再儲存。';
     showMsg('ocrMsg', 'ok', msg);
   } catch (e) {
     jobProgress = null;
