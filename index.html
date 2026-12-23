@@ -240,7 +240,7 @@ input.invalid-soft{border-color:#f0b429}
         <input type="password" id="ghToken" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="貼上 GitHub Token（github_pat_ 開頭）">
         <button type="button" class="btn-light" id="btnToggleGhToken" aria-label="顯示或隱藏 Token">👁️</button>
       </div>
-      <div class="hint">Token 僅儲存在你的手機本機，只會用來讀寫你的私人名片資料庫。設定後，新增／修改／刪除名片都會自動同步。<br>🔗 名片簿與 HOWTEH CRM 共用這一組 Token：只要在<b>任一邊</b>貼上一次，兩個 App 都會自動雲端備份（私人庫 <b>JasonChu327/business-card-data</b> 的 <code>cards.json</code>＋<code>crm-data.json</code>）。</div>
+      <div class="hint">Token 僅儲存在你的手機本機，只會用來讀寫你的私人名片資料庫。設定後，新增／修改／刪除名片都會自動同步。<br>🔗 名片簿與 HOWTEH CRM 共用這一組 Token：在同一個瀏覽器或同一個主畫面 App 內，兩個 App 會共用；但 iPhone 的 Safari 與每個主畫面圖示各自儲存 Token，需在每一處各貼上一次（私人庫 <b>JasonChu327/business-card-data</b> 的 <code>cards.json</code>＋<code>crm-data.json</code>）。</div>
       <div class="hint" id="bcbTokenState"></div>
     </div>
     <div class="small sync-status" id="syncStatus"></div>
@@ -2427,19 +2427,105 @@ function ghErrorText(status, body, remaining){
   if (status === 413) return '資料太大，GitHub 無法接收（413）。';
   return 'GitHub 回應錯誤（' + status + '）' + (msg ? '：' + msg : '');
 }
+var GH_TIMEOUT_MS = 30000; // 單一 GitHub 請求連續 30 秒沒有任何進度就中止；持續收到資料的慢速傳輸不會被中止
+var GH_STALL_MSG = 'GitHub 超過 ' + Math.round(GH_TIMEOUT_MS / 1000) + ' 秒沒有回應（連線逾時），請檢查網路後再同步一次。';
+var GH_ROUND_MS = 120000; // 一整輪同步期間完全沒有進度達 120 秒就結束並顯示失敗，可再按同步
+var ghRun = 0, ghCur = 0, ghBeat = 0, ghCtl = null, ghStalled = false, ghWatch = null;
+function ghStaleErr(){ var e = new Error('sync-stale'); e.stale = true; return e; }
+function ghGuard(run){ if (run !== undefined && run !== ghCur) throw ghStaleErr(); }
+function ghCheckStall(){
+  if (!ghBusy || !ghCur) return false;
+  var idle = Date.now() - ghBeat; if (idle < GH_ROUND_MS) return false;
+  ghCur = 0; ghStalled = true; if (ghCtl) { try { ghCtl.abort(); } catch(e){} }
+  ghBusy = false;
+  setSyncState('err', '同步失敗：同步超過 ' + Math.round(idle / 1000) + ' 秒沒有進度，已停止這一輪同步。請檢查網路後再同步一次。');
+  if (ghQueued) { ghQueued = false; setTimeout(function(){ ghPush({ silent: true }); }, 300); }
+  return true;
+}
+async function ghReadBody(res, beat){
+  if (!res.body || typeof res.body.getReader !== 'function') { var b = await res.arrayBuffer(); beat(); return b; }
+  var rd = res.body.getReader(), chunks = [], len = 0;
+  while (true) { var x = await rd.read(); if (x.done) break; beat(); if (x.value) { chunks.push(x.value); len += x.value.length; } }
+  var out = new Uint8Array(len), off = 0; chunks.forEach(function(c){ out.set(c, off); off += c.length; });
+  return out.buffer;
+}
 async function ghFetch(url, opts){
-  try { return await fetch(url, opts); }
-  catch(e){ throw new Error('網路連線失敗，無法連上 GitHub（' + ((e && e.message) || e) + '）。'); }
+  var run = ghCur, inRound = ghBusy && !!ghCur;
+  var ctl = window.AbortController ? new AbortController() : null, timedOut = false, timer = null, last = Date.now();
+  if (inRound && ghStalled) throw new Error(GH_STALL_MSG);
+  if (inRound && ctl) ghCtl = ctl;
+  var o = Object.assign({}, opts || {}); if (ctl) o.signal = ctl.signal;
+  var beat = function(){ last = Date.now(); if (inRound) ghBeat = last; };
+  var timeout = new Promise(function(_, rej){ timer = setInterval(function(){ if (Date.now() - last >= GH_TIMEOUT_MS) { timedOut = true; if (ctl) ctl.abort(); rej(new Error('timeout')); } }, 1000); });
+  timeout.catch(function(){});
+  try {
+    beat();
+    var res = await Promise.race([fetch(url, o), timeout]);
+    beat();
+    var buf = await Promise.race([ghReadBody(res, beat), timeout]);
+    if (inRound && run !== ghCur) throw ghStaleErr();
+    var bodyless = res.status === 204 || res.status === 205 || res.status === 304;
+    return new Response(bodyless ? null : buf, { status: res.status, statusText: res.statusText, headers: res.headers });
+  } catch(e){
+    if (e && e.stale) throw e;
+    if (inRound && run !== ghCur) throw ghStaleErr();
+    if (timedOut || (inRound && ghStalled)) throw new Error(GH_STALL_MSG);
+    throw new Error('網路連線失敗，無法連上 GitHub（' + ((e && e.message) || e) + '）。');
+  } finally { clearInterval(timer); if (inRound && ghCtl === ctl) ghCtl = null; }
 }
 async function readErrBody(res){ try { return await res.json(); } catch(e){ return null; } }
+
+/* ---------- cards.json 未變更時不重新下載：先查雲端 SHA，相同且快取內容經 SHA 驗證相符才使用（快取另存 IndexedDB） ---------- */
+var BCB_CARDS_MEM = null;
+function bcbCacheId(){ return getGhRepo().toLowerCase() + '/' + getGhPath(); }
+function bcbIdb(){ return new Promise(function(res){ try { if (!window.indexedDB) return res(null); var q = indexedDB.open('howteh_sync_cache', 1); q.onupgradeneeded = function(){ try { q.result.createObjectStore('f'); } catch(e){} }; q.onsuccess = function(){ res(q.result); }; q.onerror = function(){ res(null); }; q.onblocked = function(){ res(null); }; } catch(e){ res(null); } }); }
+async function bcbCacheGet(){
+  var id = bcbCacheId(); if (BCB_CARDS_MEM && BCB_CARDS_MEM.id === id) return BCB_CARDS_MEM;
+  var db = await bcbIdb(); if (!db) return null;
+  return new Promise(function(res){ try { var rq = db.transaction('f', 'readonly').objectStore('f').get('bcb:' + id); rq.onsuccess = function(){ var v = rq.result; res(v && v.sha && typeof v.text === 'string' ? { id: id, sha: v.sha, text: v.text } : null); }; rq.onerror = function(){ res(null); }; } catch(e){ res(null); } });
+}
+function bcbCachePut(sha, text){
+  if (!sha || typeof text !== 'string') return;
+  var id = bcbCacheId(); BCB_CARDS_MEM = { id: id, sha: sha, text: text };
+  bcbIdb().then(function(db){ if (!db) return; try { db.transaction('f', 'readwrite').objectStore('f').put({ sha: sha, text: text }, 'bcb:' + id); } catch(e){} });
+}
+async function bcbGitBlobSha(text){
+  try {
+    if (!window.crypto || !crypto.subtle || !crypto.subtle.digest) return '';
+    var body = new TextEncoder().encode(text), head = new TextEncoder().encode('blob ' + body.length + '\0'), all = new Uint8Array(head.length + body.length); all.set(head); all.set(body, head.length);
+    var h = new Uint8Array(await crypto.subtle.digest('SHA-1', all)), s = ''; for (var i = 0; i < h.length; i++) s += (h[i] < 16 ? '0' : '') + h[i].toString(16); return s;
+  } catch(e){ return ''; }
+}
+async function bcbCloudSha(token){
+  var repo = getGhRepo().split('/'), parts = getGhPath().split('/').filter(Boolean), name = parts.pop(), dir = parts.join('/');
+  var url = 'https://api.github.com/repos/' + encodeURIComponent(repo[0]) + '/' + encodeURIComponent(repo[1]) + '/contents/' + (dir ? dir.split('/').map(encodeURIComponent).join('/') + '/' : '') + '?ref=main&t=' + Date.now();
+  var res = await ghFetch(url, { method: 'GET', headers: ghHeaders(token), cache: 'no-store' });
+  if (res.status === 404) return { exists: false };
+  if (!res.ok) return null;
+  var arr = await res.json(); if (!Array.isArray(arr)) return null;
+  for (var i = 0; i < arr.length; i++) if (arr[i] && arr[i].name === name && arr[i].type === 'file') return { exists: true, sha: arr[i].sha, size: arr[i].size };
+  if (arr.length >= 1000) return null;
+  return { exists: false };
+}
+async function bcbCacheHit(token){
+  try {
+    var c = await bcbCacheGet(); if (!c) return null;
+    var cs = await bcbCloudSha(token); if (!cs || !cs.exists || cs.sha !== c.sha || cs.size > 1048576) return null;
+    var h = await bcbGitBlobSha(c.text); if (!h || h !== c.sha) return null;
+    var data = null; if (c.text.trim()) { try { data = JSON.parse(c.text); } catch(e){ return null; } }
+    BCB_CARDS_MEM = c;
+    return { exists: true, sha: c.sha, data: data, cached: true };
+  } catch(e){ if (e && e.stale) throw e; return null; }
+}
 // 取得雲端檔案：{exists, sha, data}
-async function ghGetFile(token){
+async function ghGetFile(token, run){
+  var hit = await bcbCacheHit(token); if (hit) { ghGuard(run); return hit; }
   var res = await ghFetch(ghApiUrl() + '?ref=main&t=' + Date.now(), { method: 'GET', headers: ghHeaders(token), cache: 'no-store' });
   if (res.status === 404) return { exists: false, sha: null, data: null };
   if (!res.ok) throw new Error(ghErrorText(res.status, await readErrBody(res), res.headers.get('x-ratelimit-remaining')));
   var meta = await res.json();
   if (Array.isArray(meta)) throw new Error('檔案路徑指向的是資料夾，請填檔案名稱，例如 ' + GH_DEFAULT_PATH);
-  var text = '';
+  var text = '', fromBlob = false;
   if (meta.encoding === 'base64' && meta.content) text = base64ToUtf8(meta.content);
   else if (meta.size > 0) {
     // 超過 1MB 的檔案 Contents API 不回傳內容，改由 Git Blob API 讀取
@@ -2447,10 +2533,12 @@ async function ghGetFile(token){
     var b = await ghFetch('https://api.github.com/repos/' + encodeURIComponent(repo[0]) + '/' + encodeURIComponent(repo[1]) + '/git/blobs/' + meta.sha, { method: 'GET', headers: ghHeaders(token), cache: 'no-store' });
     if (!b.ok) throw new Error(ghErrorText(b.status, await readErrBody(b), b.headers.get('x-ratelimit-remaining')));
     var blob = await b.json();
-    text = blob.encoding === 'base64' ? base64ToUtf8(blob.content) : String(blob.content || '');
+    text = blob.encoding === 'base64' ? base64ToUtf8(blob.content) : String(blob.content || ''); fromBlob = true;
   }
   var data = null;
   if (text.trim()) { try { data = JSON.parse(text); } catch(e){ throw new Error('雲端檔案不是有效的 JSON，無法讀取。'); } }
+  ghGuard(run);
+  if (!fromBlob && meta.sha) bcbCachePut(meta.sha, text);
   return { exists: true, sha: meta.sha, data: data };
 }
 async function ghPutFile(token, payload, sha){
@@ -2469,15 +2557,18 @@ async function ghPush(opts){
     setSyncState('err', '目前離線：名片已存在本機，恢復網路後會自動同步。');
     return { ok: false, error: '目前離線' };
   }
-  if (ghBusy) { ghQueued = true; return { ok: false, queued: true }; }
+  if (ghBusy) { if (!ghCheckStall()) { ghQueued = true; return { ok: false, queued: true }; } }
   ghBusy = true;
+  var run = ++ghRun; ghCur = run; ghStalled = false; ghBeat = Date.now(); if (!ghWatch) ghWatch = setInterval(ghCheckStall, 5000);
   setSyncState('busy', '同步中…');
   var result;
   try{
     var pulled = { added: 0, updated: 0, removed: 0 };
     var wrote = false;
     for (var attempt = 0; attempt < 4; attempt++) {
-      var remote = await ghGetFile(token);
+      ghGuard(run);
+      var remote = await ghGetFile(token, run);
+      ghGuard(run);
       refreshCards();
       var m = mergeRemoteIntoLocal(remote.data);
       if (m.changed) {
@@ -2498,7 +2589,10 @@ async function ghPush(opts){
         } catch(e){ remoteSame = false; }
       }
       if (remoteSame) { wrote = false; break; }
+      ghGuard(run);
       var res = await ghPutFile(token, payload, remote.exists ? remote.sha : null);
+      ghGuard(run);
+      if (res.ok) { try { var pj = await res.clone().json(); ghGuard(run); if (pj && pj.content && pj.content.sha) bcbCachePut(pj.content.sha, JSON.stringify(payload, null, 2) + '\n'); } catch(pe){ if (pe && pe.stale) throw pe; } }
       if (res.status === 409 || res.status === 422) {
         if (attempt < 3) { await new Promise(function(r){ setTimeout(r, 400 * (attempt + 1)); }); continue; }
         throw new Error('雲端檔案同時被其他裝置更新（' + res.status + '），已重試多次仍衝突，請稍後再按一次同步。');
@@ -2516,13 +2610,16 @@ async function ghPush(opts){
     setSyncState('ok', '已同步 ' + fmtSyncTime(now) + '（共 ' + cards.length + ' 張' + (extra.length ? '；' + extra.join('、') : '') + '）');
     result = { ok: true, wrote: wrote, pulled: pulled };
   }catch(e){
+    if (run !== ghCur || (e && e.stale)) { result = { ok: false, error: 'stale', stale: true }; }
+    else {
     var reason = (e && e.message) || String(e);
     setSyncState('err', '同步失敗：' + reason);
     if (!opts.silent) toast('☁️ 同步失敗：' + reason, 4500);
     result = { ok: false, error: reason };
+    }
   }
-  ghBusy = false;
-  if (ghQueued) { ghQueued = false; setTimeout(function(){ ghPush({ silent: true }); }, 300); }
+  if (run === ghCur) { ghCur = 0; ghBusy = false;
+  if (ghQueued) { ghQueued = false; setTimeout(function(){ ghPush({ silent: true }); }, 300); } }
   return result;
 }
 function scheduleAutoSync(){
@@ -2639,14 +2736,16 @@ function bindSync(){
   window.addEventListener('online', function(){ if (ghConfigured()) ghPush({ silent: true }); });
   // 回到前景（iPhone 從其他 App 切回來）時自動同步一次，最多每 60 秒一次
   document.addEventListener('visibilitychange', function(){
-    if (document.visibilityState !== 'visible' || !ghConfigured()) return;
+    if (document.visibilityState !== 'visible') return;
+    ghCheckStall();
+    if (!ghConfigured()) return;
     var last = ghVisibilitySyncAt || 0;
     if (Date.now() - last < 60000) return;
     ghVisibilitySyncAt = Date.now();
     ghPush({ silent: true });
   });
   // iPhone 按上一頁回來時頁面可能是舊的快照，重新讀取 CRM 剛寫入的名片
-  window.addEventListener('pageshow', function(ev){ if (ev.persisted) { refreshCards(); render(); if (ghConfigured()) ghPush({ silent: true }); } });
+  window.addEventListener('pageshow', function(ev){ if (ev.persisted) { ghCheckStall(); refreshCards(); render(); if (ghConfigured()) ghPush({ silent: true }); } });
   // 其他分頁修改了名片時同步畫面
   window.addEventListener('storage', function(ev){
     if (ev.key === KEY && !$('modal').classList.contains('open')) { loadCards(); render(); }
@@ -2677,7 +2776,7 @@ bindDupCheck();
 /* ===================== 與 HOWTEH CRM 連結 ===================== */
 function bcbRefreshTokenState(){
   var el = $('bcbTokenState'); if (!el) return;
-  el.textContent = ghConfigured() ? '✅ 已設定 Token：名片簿與 CRM 都會自動雲端備份。' : '⚠️ 尚未設定 GitHub Token：目前資料只存在這個瀏覽器，清除瀏覽器資料會遺失。在名片簿或 CRM 任一邊貼上 Token 一次，兩邊即同時啟用雲端備份。';
+  el.textContent = ghConfigured() ? '✅ 已設定 Token：名片簿與 CRM 都會自動雲端備份。' : '⚠️ 尚未設定 GitHub Token：目前資料只存在這個瀏覽器，清除瀏覽器資料會遺失。請在這裡或同一處的 CRM 貼上 Token；iPhone 的 Safari 與每個主畫面圖示各自儲存 Token，需在每一處各貼上一次。';
 }
 function bcbFindCardEl(id){
   var els = document.querySelectorAll('#cards .card');
