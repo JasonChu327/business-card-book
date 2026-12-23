@@ -162,6 +162,13 @@ details pre{white-space:pre-wrap;word-break:break-word;background:#f6f8fa;paddin
 .sync-box .row button{flex:1 1 30%;padding:10px 6px;font-size:.9rem}
 .sync-backup{margin-top:10px;padding-top:8px;border-top:1px dashed #d6e2ef}
 header .head-right{display:flex;flex-direction:column;align-items:flex-end;gap:3px}
+header .head-top{display:flex;align-items:center;gap:8px}
+.crm-link{display:inline-flex;align-items:center;gap:4px;background:#fff;color:var(--primary);font-weight:700;font-size:.82rem;padding:5px 10px;border-radius:16px;text-decoration:none;white-space:nowrap;line-height:1.2}
+.card .ops{flex-wrap:wrap}
+.card .ops .btn-crm{display:inline-flex;align-items:center;gap:3px;background:#e8f5e9;color:#1b5e20;border:1px solid #a5d6a7;border-radius:6px;padding:4px 10px;font-size:.85rem;font-weight:600;text-decoration:none;line-height:1.4}
+.card.deeplink-hit{outline:3px solid #ff9800;outline-offset:2px;box-shadow:0 0 0 6px rgba(255,152,0,.22);transition:outline-color .3s}
+.bcb-deeplink-note{background:#fff8e1;border:1px solid #ffe082;color:#6d4c00;border-radius:8px;padding:8px 12px;margin:0 0 10px;font-size:.9rem;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.bcb-deeplink-note a{color:var(--primary);font-weight:600;white-space:nowrap}
 .sync-badge{font-size:.74rem;background:rgba(255,255,255,.16);padding:1px 8px;border-radius:10px;white-space:nowrap;cursor:pointer}
 .sync-badge.err{background:var(--danger)}
 .sync-badge.busy{background:rgba(255,255,255,.3)}
@@ -184,7 +191,7 @@ input.invalid-soft{border-color:#f0b429}
 <body>
 <header>
   <h1>📇 名片簿</h1>
-  <div class="head-right"><span class="count" id="countLabel"></span><span class="sync-badge none" id="syncBadge" role="button" aria-label="雲端同步狀態"></span></div>
+  <div class="head-right"><div class="head-top"><a class="crm-link" id="openCrmLink" href="../howteh-crm/" aria-label="開啟 CRM">開啟 CRM ›</a><span class="count" id="countLabel"></span></div><span class="sync-badge none" id="syncBadge" role="button" aria-label="雲端同步狀態"></span></div>
 </header>
 <div class="container">
   <div class="panel">
@@ -233,7 +240,8 @@ input.invalid-soft{border-color:#f0b429}
         <input type="password" id="ghToken" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="貼上 GitHub Token（github_pat_ 開頭）">
         <button type="button" class="btn-light" id="btnToggleGhToken" aria-label="顯示或隱藏 Token">👁️</button>
       </div>
-      <div class="hint">Token 僅儲存在你的手機本機，只會用來讀寫你的私人名片資料庫。設定後，新增／修改／刪除名片都會自動同步。</div>
+      <div class="hint">Token 僅儲存在你的手機本機，只會用來讀寫你的私人名片資料庫。設定後，新增／修改／刪除名片都會自動同步。<br>🔗 名片簿與 HOWTEH CRM 共用這一組 Token：只要在<b>任一邊</b>貼上一次，兩個 App 都會自動雲端備份（私人庫 <b>JasonChu327/business-card-data</b> 的 <code>cards.json</code>＋<code>crm-data.json</code>）。</div>
+      <div class="hint" id="bcbTokenState"></div>
     </div>
     <div class="small sync-status" id="syncStatus"></div>
     <div class="row" style="margin-top:8px">
@@ -251,6 +259,7 @@ input.invalid-soft{border-color:#f0b429}
     </div>
     <div class="msg" id="syncMsg"></div>
   </details>
+  <div class="bcb-deeplink-note" id="deeplinkNote" style="display:none"></div>
   <div class="cards" id="cards"></div>
   <div class="empty" id="empty" style="display:none">尚無符合的名片。<br>點右下角「＋ 新增名片」開始建立。</div>
 </div>
@@ -716,7 +725,7 @@ function render(){
       '<div class="company">' + esc([c.company, c.title].filter(Boolean).join('｜')) + '</div>' +
       '<div class="meta">' + meta.join('<br>') + '</div>' +
       '<div class="tags"><span class="tag">' + esc(c.category) + '</span><span class="stars">' + stars(c.importance) + '</span><span class="tag date">建立：' + esc(c.created) + '</span></div>' +
-      '<div class="ops"><button type="button" class="btn-light btn-sm" data-edit="' + esc(c.id) + '">編輯</button><button type="button" class="btn-secondary btn-sm" data-del="' + esc(c.id) + '">刪除</button></div>' +
+      '<div class="ops"><a class="btn-crm" href="../howteh-crm/?fromCard=' + encodeURIComponent(c.id) + '" data-crm="' + esc(c.id) + '" title="在 HOWTEH CRM 開啟此客戶／聯絡人">📇 CRM</a><button type="button" class="btn-light btn-sm" data-edit="' + esc(c.id) + '">編輯</button><button type="button" class="btn-secondary btn-sm" data-del="' + esc(c.id) + '">刪除</button></div>' +
       '</div></div>';
   }).join('');
 }
@@ -2334,6 +2343,7 @@ function setSyncState(state, text){
   if (st && text != null) { st.textContent = text; st.className = 'small sync-status ' + state; }
 }
 function refreshSyncIdle(){
+  if (typeof bcbRefreshTokenState === "function") bcbRefreshTokenState();
   if (!ghConfigured()) { setSyncState('none', '未設定 Token：請貼上 GitHub Token 後按「儲存並立即同步」。'); return; }
   var last = lsGet(GH_LAST_STORE);
   if (last) setSyncState('ok', '已同步 ' + fmtSyncTime(last));
@@ -2591,6 +2601,41 @@ bindDupCheck();
   if (storageLoadFailed) toast('⚠️ 本機名片資料讀取失敗，已另外保留原始備份。請先用「匯入 JSON」或「從雲端載入」還原，避免覆蓋。', 8000);
   // 開啟時自動與雲端合併一次（已設定 Token 時）
   if (ghConfigured()) setTimeout(function(){ ghPush({ silent: true }); }, 800);
+  bcbRefreshTokenState();
+  bcbOpenCardFromQuery();
+
+/* ===================== 與 HOWTEH CRM 連結 ===================== */
+function bcbRefreshTokenState(){
+  var el = $('bcbTokenState'); if (!el) return;
+  el.textContent = ghConfigured() ? '✅ 已設定 Token：名片簿與 CRM 都會自動雲端備份。' : '⚠️ 尚未設定 GitHub Token：目前資料只存在這個瀏覽器，清除瀏覽器資料會遺失。在名片簿或 CRM 任一邊貼上 Token 一次，兩邊即同時啟用雲端備份。';
+}
+function bcbFindCardEl(id){
+  var els = document.querySelectorAll('#cards .card');
+  for (var i = 0; i < els.length; i++) { if (els[i].getAttribute('data-id') === id) return els[i]; }
+  return null;
+}
+function bcbOpenCardFromQuery(){
+  var id = '';
+  try { id = new URLSearchParams(location.search).get('cardId') || ''; } catch(e){}
+  if (!id) return;
+  var note = $('deeplinkNote');
+  var c = cards.filter(function(x){ return String(x.id) === String(id); })[0];
+  if (!c) {
+    if (note) { note.style.display = 'flex'; note.innerHTML = '<span>找不到 CRM 連結的原名片（可能已刪除，或尚未從雲端同步下來）。</span><a href="../howteh-crm/">回 CRM ›</a>'; }
+    return;
+  }
+  var el = bcbFindCardEl(String(id));
+  if (!el) {
+    $('q').value = ''; $('fCategory').value = ''; $('fFrom').value = ''; $('fTo').value = ''; $('fSort').value = 'newest'; render();
+    el = bcbFindCardEl(String(id));
+  }
+  if (note) { note.style.display = 'flex'; note.innerHTML = '<span>📇 來自 CRM：<b>' + esc(c.name || c.company || '名片') + '</b>' + (c.company && c.name ? '（' + esc(c.company) + '）' : '') + '</span><a href="../howteh-crm/">回 CRM ›</a>'; }
+  if (el) {
+    el.classList.add('deeplink-hit');
+    el.setAttribute('data-deeplink', '1');
+    setTimeout(function(){ try { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch(e) { el.scrollIntoView(); } }, 60);
+  }
+}
 
 // 提供測試與除錯用（不影響操作）
 window.BCB = { parseCardText: parseCardText, fileToJpeg: fileToJpeg, utf8ToBase64: utf8ToBase64, base64ToUtf8: base64ToUtf8, mergeCards: mergeCards, buildBackup: buildBackup };
