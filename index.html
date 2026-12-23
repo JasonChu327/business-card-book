@@ -547,6 +547,10 @@ function normalizeCard(c){
     created: c.created || '', createdAt: c.createdAt || 0
   };
   if (Number(c.updatedAt) > 0) out.updatedAt = Number(c.updatedAt);
+  // 與 CRM 雙向同步用的選填欄位（舊資料沒有也能正常使用）
+  var fa = normFieldAt(c.fieldAt); if (fa) out.fieldAt = fa;
+  if (Number(c.bookAt) > 0) out.bookAt = Number(c.bookAt);
+  if (c.crmId) out.crmId = String(c.crmId);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(out.created)) {
     var d = out.created ? new Date(out.created) : (out.createdAt ? new Date(out.createdAt) : null);
     out.created = (d && !isNaN(d)) ? (d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate())) : todayLocal();
@@ -556,6 +560,29 @@ function normalizeCard(c){
   // 舊資料若只有秒級時間戳，轉成毫秒
   if (out.createdAt > 0 && out.createdAt < 1e11) out.createdAt = out.createdAt * 1000;
   return out;
+}
+// fieldAt：各欄位最後修改時間；'*' 是開始逐欄記錄之前的整張時間。
+function normFieldAt(m){
+  if (!m || typeof m !== 'object' || Array.isArray(m)) return null;
+  var o = {}; o['*'] = Number(m['*']) || 0;
+  Object.keys(m).sort().forEach(function(k){ if (k !== '*' && Number(m[k]) > 0) o[k] = Number(m[k]); });
+  return o;
+}
+function fieldTs(c, f){ return c.fieldAt ? (Number(c.fieldAt[f]) || Number(c.fieldAt['*']) || 0) : (Number(c.updatedAt) || 0); }
+function explicitTs(c, f){ return c.fieldAt ? (Number(c.fieldAt[f]) || 0) : 0; }
+// 名片簿自己最後一次修改的時間（CRM 寫入時會保留在 bookAt），刪除紀錄以此判斷，避免 CRM 修改把已刪除的名片救回來
+function cardOwnTs(c){ return Number(c.bookAt) || Number(c.updatedAt) || Number(c.createdAt) || 0; }
+function stampCard(o, changed){
+  if (!changed.length) return o;
+  var ts = Math.max(Date.now(), (Number(o.updatedAt) || 0) + 1);
+  var fa = normFieldAt(o.fieldAt) || { '*': Number(o.updatedAt) || 0 };
+  changed.forEach(function(f){ fa[f] = ts; });
+  o.fieldAt = normFieldAt(fa); o.updatedAt = ts; delete o.bookAt;
+  return o;
+}
+// 重新讀取本機資料：同一瀏覽器的 CRM 可能剛更新過名片，儲存前先取最新版，避免用舊畫面蓋掉
+function refreshCards(){
+  try { var raw = localStorage.getItem(KEY); if (raw == null) return; var a = JSON.parse(raw); if (Array.isArray(a)) cards = a.map(normalizeCard); } catch(e){}
 }
 function loadCards(){
   try{
@@ -869,6 +896,7 @@ function openModal(id){
   $('modal').classList.add('open');
   document.body.style.overflow = 'hidden';
   dupConfirmedKey = '';
+  editSnap = c ? formValues() : null;
   updateDupWarn(); updateFieldWarns();
   autoResizeNotes();
   if (window.requestAnimationFrame) requestAnimationFrame(autoResizeNotes);
@@ -1437,23 +1465,35 @@ async function saveForm(){
   await saveFormBody();
   } finally { savingForm = false; $('btnSave').disabled = false; }
 }
+var editSnap = null; // 開啟編輯表單當下的內容
+function formValues(){
+  var o = {};
+  FIELDS.forEach(function(f){ o[f] = $(f).value.trim(); });
+  o.category = $('category').value; o.importance = $('importance').value;
+  o.front = photos.front || ''; o.back = photos.back || ''; o.personPhoto = photos.person || ''; o.companyPhoto = photos.company || '';
+  return o;
+}
 async function saveFormBody(){
   var front = await shrinkDataUrl(photos.front, 640, 0.72);
   var back = await shrinkDataUrl(photos.back, 640, 0.72);
   var personPhoto = await shrinkDataUrl(photos.person, 720, 0.72);
   var companyPhoto = await shrinkDataUrl(photos.company, 720, 0.72);
+  refreshCards();
   var list = cards.slice();
   var savedId = editingId;
   if (editingId) {
     list = list.map(function(c){
       if (c.id !== editingId) return c;
       var o = normalizeCard(c);
-      FIELDS.forEach(function(f){ o[f] = $(f).value.trim(); });
-      o.category = $('category').value; o.importance = $('importance').value;
-      o.front = front; o.back = back;
-      o.personPhoto = personPhoto; o.companyPhoto = companyPhoto;
-      o.updatedAt = Date.now();
-      return o;
+      // 只寫入這次真的改過的欄位，開著表單時從 CRM／其他裝置同步進來的其他欄位不會被蓋掉
+      var now = formValues(), changed = [], pics = { front: front, back: back, personPhoto: personPhoto, companyPhoto: companyPhoto };
+      Object.keys(now).forEach(function(f){
+        if (editSnap && editSnap[f] === now[f]) return;
+        var v = pics.hasOwnProperty(f) ? pics[f] : now[f];
+        if (o[f] === v) return;
+        o[f] = v; changed.push(f);
+      });
+      return stampCard(o, changed);
     });
   } else {
     var now = new Date();
@@ -1483,6 +1523,7 @@ function deleteCard(id){
   var c = cards.filter(function(x){ return x.id === id; })[0];
   if (!c) return;
   if (!confirm('確定要刪除「' + (c.name || c.company || '這張名片') + '」嗎？此動作無法復原。')) return;
+  refreshCards();
   var list = cards.filter(function(x){ return x.id !== id; });
   var r = saveCards(list, id);
   if (!r.ok) { alert('刪除失敗：' + ((r.error && r.error.message) || r.error)); return; }
@@ -2252,11 +2293,37 @@ function extractCardsArray(data){
 }
 // 合併：以 id 為準；同一張取 updatedAt 較新的一方為主，空欄位用另一方補齊；本機獨有的名片保留
 var MERGE_FIELDS = ['name','company','title','phone','mobile','email','website','address','notes','front','back','personPhoto','companyPhoto'];
+var TRACK_FIELDS = MERGE_FIELDS.concat(['category','importance']);
+var CLEARABLE = { name: 1, company: 1, title: 1, phone: 1, mobile: 1, email: 1, address: 1 };
 function mergeCardPair(local, remote){
   var lu = Number(local.updatedAt) || 0, ru = Number(remote.updatedAt) || 0;
   var primary = ru > lu ? remote : local, secondary = ru > lu ? local : remote;
-  var out = normalizeCard(primary);
-  MERGE_FIELDS.forEach(function(f){ if (!String(out[f] || '').trim() && String(secondary[f] || '').trim()) out[f] = secondary[f]; });
+  var out = normalizeCard(primary), sec = normalizeCard(secondary), tracked = !!(primary.fieldAt || secondary.fieldAt);
+  // 任一方有逐欄時間時，逐欄取較新的一方；兩邊改不同欄位時都會保留
+  if (tracked) TRACK_FIELDS.forEach(function(f){ if (fieldTs(secondary, f) > fieldTs(primary, f)) out[f] = sec[f]; });
+  MERGE_FIELDS.forEach(function(f){
+    if (String(out[f] || '').trim()) return;
+    var fromSec = fieldTs(secondary, f) > fieldTs(primary, f), win = fromSec ? secondary : primary, lose = fromSec ? primary : secondary;
+    var other = fromSec ? normalizeCard(primary)[f] : sec[f];
+    if (!String(other || '').trim()) return;
+    // 只有明確清空過的聯絡欄位才保留空白；照片與備註一律補回
+    if (CLEARABLE[f] && explicitTs(win, f) > fieldTs(lose, f)) return;
+    out[f] = other;
+  });
+  if (tracked) {
+    var base = function(c){ return c.fieldAt ? (Number(c.fieldAt['*']) || 0) : (Number(c.updatedAt) || 0); };
+    var star = Math.min(base(local), base(remote)), fa = { '*': star };
+    TRACK_FIELDS.forEach(function(f){
+      var w = Math.max(fieldTs(local, f), fieldTs(remote, f));
+      if (w > star && (String(out[f] || '').trim() || explicitTs(local, f) === w || explicitTs(remote, f) === w)) fa[f] = w;
+    });
+    out.fieldAt = normFieldAt(fa);
+  }
+  if (local.bookAt || remote.bookAt) {
+    var own = Math.max(cardOwnTs(local), cardOwnTs(remote));
+    if (own < Math.max(lu, ru)) out.bookAt = own; else delete out.bookAt;
+  }
+  if (!out.crmId && secondary.crmId) out.crmId = String(secondary.crmId);
   if (!primary.category && secondary.category) out.category = secondary.category;
   out.created = [local.created, remote.created].filter(Boolean).sort()[0] || out.created;
   var ca = [Number(local.createdAt) || 0, Number(remote.createdAt) || 0].filter(function(x){ return x > 0; });
@@ -2283,7 +2350,7 @@ function mergeCards(localList, remoteList, tombstones){
       out[index[r.id]] = merged;
     } else {
       var t = tombstones[r.id];
-      if (t && (Number(r.updatedAt) || 0) <= Number(t)) { skipped++; return; }
+      if (t && (Number(r.bookAt) || Number(r.updatedAt) || 0) <= Number(t)) { skipped++; return; }
       out.push(r); index[r.id] = out.length - 1; added++;
     }
   });
@@ -2311,8 +2378,7 @@ function applyTombstones(list, tomb){
   var kept = [], removed = 0;
   (list || []).forEach(function(c){
     var t = Number((tomb || {})[String(c.id)]) || 0;
-    var u = Number(c.updatedAt) || Number(c.createdAt) || 0;
-    if (t && u <= t) { removed++; return; }
+    if (t && cardOwnTs(c) <= t) { removed++; return; }
     kept.push(c);
   });
   return { list: kept, removed: removed };
@@ -2412,6 +2478,7 @@ async function ghPush(opts){
     var wrote = false;
     for (var attempt = 0; attempt < 4; attempt++) {
       var remote = await ghGetFile(token);
+      refreshCards();
       var m = mergeRemoteIntoLocal(remote.data);
       if (m.changed) {
         var sr = saveCards(m.list);
@@ -2477,6 +2544,7 @@ async function ghPullMerge(){
       showMsg('syncMsg', 'warn', '雲端尚無名片資料，本機資料未變更。');
       return;
     }
+    refreshCards();
     var m = mergeRemoteIntoLocal(remote.data);
     var sr = saveCards(m.list);
     if (!sr.ok) throw new Error('寫入本機失敗：' + ((sr.error && sr.error.message) || sr.error));
@@ -2577,6 +2645,8 @@ function bindSync(){
     ghVisibilitySyncAt = Date.now();
     ghPush({ silent: true });
   });
+  // iPhone 按上一頁回來時頁面可能是舊的快照，重新讀取 CRM 剛寫入的名片
+  window.addEventListener('pageshow', function(ev){ if (ev.persisted) { refreshCards(); render(); if (ghConfigured()) ghPush({ silent: true }); } });
   // 其他分頁修改了名片時同步畫面
   window.addEventListener('storage', function(ev){
     if (ev.key === KEY && !$('modal').classList.contains('open')) { loadCards(); render(); }
