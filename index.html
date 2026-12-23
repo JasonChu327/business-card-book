@@ -173,6 +173,11 @@ header .head-right{display:flex;flex-direction:column;align-items:flex-end;gap:3
 .card .extra-photo{display:block}
 .card .extra-photo .lbl{display:block;font-size:.78rem;color:#1F4E79;font-weight:600}
 .card img.extra-thumb{display:block;margin-top:2px;width:72px;height:72px;object-fit:cover;border-radius:6px;border:1px solid #e5e7eb;cursor:zoom-in;background:#f3f4f6}
+.dup-warn{display:none;margin-top:8px;padding:8px 10px;border-radius:8px;background:#fff8e1;color:#7a5b00;border:1px solid #f3e0a0;font-size:.85rem;line-height:1.5;white-space:pre-wrap}
+.dup-warn.show{display:block}
+.field-warn{display:none;margin-top:3px;font-size:.78rem;color:#b45309}
+.field-warn.show{display:block}
+input.invalid-soft{border-color:#f0b429}
 .lightbox .lb-close{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));right:12px;background:rgba(255,255,255,.2);color:#fff;border-radius:50%;width:42px;height:42px;padding:0;font-size:1.2rem}
 </style>
 </head>
@@ -389,15 +394,15 @@ header .head-right{display:flex;flex-direction:column;align-items:flex-end;gap:3
     </div>
 
     <hr style="border:none;border-top:1px solid #eee;margin:14px 0">
-    <div class="form-group"><label for="name">姓名 <span class="req">*</span></label><input id="name" autocomplete="off"></div>
+    <div class="form-group"><label for="name">姓名 <span class="req">*</span></label><input id="name" autocomplete="off"><div class="dup-warn" id="dupWarn" role="status"></div></div>
     <div class="form-group"><label for="company">公司</label><input id="company" autocomplete="off"></div>
     <div class="form-group"><label for="title">職稱</label><input id="title" autocomplete="off"></div>
     <div class="grid2">
       <div class="form-group"><label for="phone">電話</label><input id="phone" type="tel" autocomplete="off"></div>
       <div class="form-group"><label for="mobile">手機</label><input id="mobile" type="tel" autocomplete="off"></div>
     </div>
-    <div class="form-group"><label for="email">Email</label><input id="email" type="email" autocomplete="off" autocapitalize="off"></div>
-    <div class="form-group"><label for="website">網址</label><input id="website" type="url" autocomplete="off" autocapitalize="off"></div>
+    <div class="form-group"><label for="email">Email</label><input id="email" type="email" autocomplete="off" autocapitalize="off"><div class="field-warn" id="emailWarn"></div></div>
+    <div class="form-group"><label for="website">網址</label><input id="website" type="url" autocomplete="off" autocapitalize="off"><div class="field-warn" id="websiteWarn"></div></div>
     <div class="form-group"><label for="address">地址</label><input id="address" autocomplete="off"></div>
     <div class="grid2">
       <div class="form-group"><label for="category">分類</label>
@@ -518,6 +523,7 @@ function hideMsg(id){ $(id).className = 'msg'; $(id).textContent = ''; }
 /* ===================== 資料儲存 ===================== */
 var KEY = 'businessCards';
 var cards = [];
+var storageLoadFailed = false;
 function normalizeCard(c){
   c = c || {};
   var out = {
@@ -547,7 +553,13 @@ function loadCards(){
     var raw = localStorage.getItem(KEY);
     var arr = raw ? JSON.parse(raw) : [];
     cards = Array.isArray(arr) ? arr.map(normalizeCard) : [];
-  }catch(e){ cards = []; console.warn('load', e); }
+  }catch(e){
+    cards = [];
+    // 資料損毀時先保留原始字串備份，避免之後儲存直接覆蓋掉可救回的資料
+    try { var bad = localStorage.getItem(KEY); if (bad) localStorage.setItem(KEY + '_corrupt_backup', bad); } catch(e2){}
+    storageLoadFailed = true;
+    console.warn('load', e);
+  }
 }
 function isQuotaError(e){
   return e && (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED' || e.code === 22 || e.code === 1014);
@@ -596,6 +608,17 @@ function refreshCategoryFilter(){
 }
 function digits(s){ return String(s || '').replace(/\D/g, ''); }
 function normText(v){ return String(v == null ? '' : v).toLowerCase().replace(/\s+/g, ' ').trim(); }
+// 繁簡互通搜尋：把常見繁體字對應到簡體，搜「業務部長」也能找到名片上的「业务部长」
+// 繁簡互通搜尋：常見繁體字 → 簡體字；搜「業務部長」也能找到名片上的「业务部长」，反之亦然
+var TS_PAIRS = ('業业 務务 長长 經经 董董 總总 監监 廠厂 開开 關关 電电 腦脑 話话 說说 買买 賣卖 錢钱 銀银 證证 資资 訊讯 處处 設设 發发 產产 銷销 訂订 單单 貨货 運运 進进 輸输 號号 碼码 區区 縣县 鄉乡 鎮镇 郵邮 樓楼 層层 棟栋 車车 機机 網网 絡络 際际 頁页 東东 門门 時时 間间 學学 會会 員员 團团 體体 協协 議议 簽签 約约 書书 記记 錄录 務务 價价 個个 聯联 繫系 傳传 灣湾 臺台 華华 語语 國国 貿贸 實实 術术 創创 研研 質质 檢检 測测 驗验 認认 標标 準准 規规 項项 顧顾 問问 詢询 決决 計计 劃划 執执 報报 統统 財财 務务 審审 稅税 險险 證证 投投 融融 貸贷 採采 購购 應应 鏈链 倉仓 儲储 庫库 達达 後后 戶户 滿满 護护 廣广 廈厦 蘇苏 無无 錫锡 寧宁 漢汉 鄭郑 濟济 島岛 連连 瀋沈 陽阳 爾尔 濱滨 蘭兰 烏乌 魯鲁 齊齐 貴贵 寧宁 薩萨 義义 雲云 蓮莲 陳陈 劉刘 黃黄 楊杨 趙赵 孫孙 吳吴 馮冯 蔣蒋 韓韩 謝谢 鄒邹 許许 蘇苏 盧卢 蕭萧 葉叶 鄧邓 鍾钟 譚谭 賈贾 薑姜 範范 陸陆 顧顾 龍龙 萬万 錢钱 湯汤 喬乔 賀贺 龔龚 鳳凤 鳥鸟 魚鱼 馬马 雞鸡 豬猪 貓猫 獅狮 龜龟 來来 們们 這这 麼么 為为 與与 並并 於于 從从 對对 請请 讓让 給给 還还 過过 動动 師师 歲岁 寫写 讀读 聽听 見见 識识 憶忆 圖图 張张 愛爱 樂乐 醫医 療疗 藥药 診诊 飯饭 麵面 飛飞 場场 鐵铁 線线 郵邮 網网 敗败 順顺 凱凯 傑杰 偉伟 倫伦 瑩莹 詩诗 麗丽 鳳凤 鵬鹏 鴻鸿 興兴 豐丰 勝胜 榮荣 輝辉 達达 遠远 運运 昇升 騰腾 駿骏 騏骐 馳驰 鋒锋 錦锦 鈺钰 鋼钢 鐵铁 鋁铝 銅铜 塑塑 膠胶 紙纸 紡纺 織织 纖纤 維维 綜综 飲饮 食食 農农 漁渔 礦矿 築筑 裝装 飾饰 環环 潔洁 衛卫 視视 聽听 聲声 響响 樂乐 遊游 戲戏 娛娱 傳传 播播 廣广 告告 設设 計计 印印 刷刷 包包装'); 
+var TS_MAP = {};
+TS_PAIRS.split(' ').forEach(function(pr){ if (pr.length === 2 && pr.charAt(0) !== pr.charAt(1)) TS_MAP[pr.charAt(0)] = pr.charAt(1); });
+function foldTs(s){
+  s = String(s == null ? '' : s);
+  var out = '';
+  for (var i = 0; i < s.length; i++) { var ch = s.charAt(i); out += TS_MAP[ch] || ch; }
+  return out;
+}
 function filtered(){
   var qRaw = $('q').value || '';
   var q = normText(qRaw);
@@ -607,11 +630,15 @@ function filtered(){
     if (to && c.created > to) return false;
     if (!terms.length) return true;
     var fields = [c.name, c.company, c.title, c.phone, c.mobile, c.email, c.website, c.address, c.category, c.notes];
-    var hay = normText(fields.map(function(v){ return v == null ? '' : String(v); }).join(' '));
+    var hay = normText(toHalfWidth(fields.map(function(v){ return v == null ? '' : String(v); }).join(' ')));
     var hayNoSpace = hay.replace(/\s+/g, '');
+    var hayFold = foldTs(hayNoSpace);
     var phoneDigits = digits(c.phone) + ' ' + digits(c.mobile);
     return terms.every(function(t){
+      t = toHalfWidth(t);
       if (hay.indexOf(t) >= 0 || hayNoSpace.indexOf(t) >= 0) return true;
+      var tf = foldTs(t.replace(/\s+/g, ''));
+      if (tf && hayFold.indexOf(tf) >= 0) return true;
       var td = digits(t);
       if (td.length >= 3 && td.length === t.replace(/[\s\-()+]/g, '').length && phoneDigits.replace(' ', '').indexOf(td) >= 0) return true;
       return false;
@@ -642,6 +669,20 @@ function activeFilterText(){
   if ($('fTo').value) parts.push('結束日：' + $('fTo').value);
   return parts.join('、');
 }
+// 只允許 http/https 連結；javascript:、data: 等其他協定一律不做成連結（避免匯入的資料夾帶惡意連結）
+function safeWebHref(w){
+  w = String(w == null ? '' : w).trim();
+  if (!w) return '';
+  if (/^https?:\/\//i.test(w)) return w;
+  if (/^\/\//.test(w)) return 'https:' + w;
+  if (/^[a-z][a-z0-9+.\-]*:/i.test(w) && !/^[a-z0-9.\-]+:\d+(?:[\/?#]|$)/i.test(w)) return '';
+  return 'https://' + w;
+}
+// 圖片只接受 data:image/... 或 blob:，避免名片資料中的外部網址在開啟清單時對外發出請求
+function safeImgSrc(s){
+  s = String(s == null ? '' : s);
+  return /^(?:data:image\/(?:jpeg|jpg|png|webp|gif|bmp)[;,]|blob:)/i.test(s) ? s : '';
+}
 function stars(n){ n = parseInt(n,10) || 0; var s = ''; for (var i = 1; i <= 5; i++) s += i <= n ? '★' : '☆'; return s; }
 function render(){
   refreshCategoryFilter();
@@ -660,17 +701,17 @@ function render(){
     var meta = [];
     if (c.phone) meta.push('☎️ <a href="tel:' + esc(c.phone.replace(/[^\d+#*,;]/g,'')) + '">' + esc(c.phone) + '</a>');
     if (c.mobile) meta.push('📱 <a href="tel:' + esc(c.mobile.replace(/[^\d+#*,;]/g,'')) + '">' + esc(c.mobile) + '</a>');
-    if (c.email) meta.push('✉️ <a href="mailto:' + esc(c.email) + '">' + esc(c.email) + '</a>');
-    if (c.website) { var w = c.website; var href = /^https?:\/\//i.test(w) ? w : 'https://' + w; meta.push('🌐 <a href="' + esc(href) + '" target="_blank" rel="noopener">' + esc(w) + '</a>'); }
+    if (c.email) meta.push('✉️ <a href="mailto:' + esc(String(c.email).replace(/[\s?&#]/g, '')) + '">' + esc(c.email) + '</a>');
+    if (c.website) { var w = c.website; var href = safeWebHref(w); meta.push(href ? ('🌐 <a href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">' + esc(w) + '</a>') : ('🌐 ' + esc(w))); }
     if (c.address) meta.push('📍 ' + esc(c.address));
     if (c.notes) meta.push('<span class="card-notes">📝 ' + esc(c.notes) + '</span>');
     var extra = '';
-    if (c.personPhoto) extra += '<span class="extra-photo"><span class="lbl">本人照片</span><img class="extra-thumb" src="' + esc(c.personPhoto) + '" alt="本人照片" data-full="' + esc(c.personPhoto) + '" data-title="本人照片"></span>';
-    if (c.companyPhoto) extra += '<span class="extra-photo"><span class="lbl">公司照片</span><img class="extra-thumb" src="' + esc(c.companyPhoto) + '" alt="公司照片" data-full="' + esc(c.companyPhoto) + '" data-title="公司照片"></span>';
+    if (c.personPhoto) extra += '<span class="extra-photo"><span class="lbl">本人照片</span><img class="extra-thumb" loading="lazy" decoding="async" src="' + esc(safeImgSrc(c.personPhoto)) + '" alt="本人照片" data-full="' + esc(safeImgSrc(c.personPhoto)) + '" data-title="本人照片"></span>';
+    if (c.companyPhoto) extra += '<span class="extra-photo"><span class="lbl">公司照片</span><img class="extra-thumb" loading="lazy" decoding="async" src="' + esc(safeImgSrc(c.companyPhoto)) + '" alt="公司照片" data-full="' + esc(safeImgSrc(c.companyPhoto)) + '" data-title="公司照片"></span>';
     if (extra) meta.push('<span class="extra-photos">' + extra + '</span>');
-    if (c.back) meta.push('<span class="back-thumb-wrap"><span class="lbl">名片背面</span><img class="back-thumb" src="' + esc(c.back) + '" alt="名片背面" data-full="' + esc(c.back) + '"></span>');
+    if (c.back) meta.push('<span class="back-thumb-wrap"><span class="lbl">名片背面</span><img class="back-thumb" loading="lazy" decoding="async" src="' + esc(safeImgSrc(c.back)) + '" alt="名片背面" data-full="' + esc(safeImgSrc(c.back)) + '"></span>');
     return '<div class="card importance-' + esc(c.importance) + '" data-id="' + esc(c.id) + '">' +
-      (c.front ? '<img class="thumb" src="' + esc(c.front) + '" alt="名片正面">' : '') +
+      (safeImgSrc(c.front) ? '<img class="thumb" loading="lazy" decoding="async" src="' + esc(safeImgSrc(c.front)) + '" alt="名片正面">' : '') +
       '<div class="body"><h3>' + esc(c.name || '（未填姓名）') + '</h3>' +
       '<div class="company">' + esc([c.company, c.title].filter(Boolean).join('｜')) + '</div>' +
       '<div class="meta">' + meta.join('<br>') + '</div>' +
@@ -818,6 +859,8 @@ function openModal(id){
   $('createdInfo').textContent = c ? ('建立：' + c.created) : ('建立日期將自動記錄為：' + todayLocal());
   $('modal').classList.add('open');
   document.body.style.overflow = 'hidden';
+  dupConfirmedKey = '';
+  updateDupWarn(); updateFieldWarns();
   autoResizeNotes();
   if (window.requestAnimationFrame) requestAnimationFrame(autoResizeNotes);
   setTimeout(autoResizeNotes, 60);
@@ -1308,8 +1351,59 @@ function describeOcrError(e, lang){
   return 'OCR 發生錯誤：' + m + '\n建議：改選「繁中＋英文（預設）」、重新拍照後再試；若仍失敗可手動輸入欄位。' + detail;
 }
 
+/* ===================== 重複名片偵測與欄位格式提醒 ===================== */
+function dupKeyText(v){ return foldTs(normText(toHalfWidth(v))).replace(/[\s\-_.·,，、]/g, ''); }
+function findDuplicates(cand, excludeId){
+  var nm = dupKeyText(cand.name), co = dupKeyText(cand.company);
+  var em = normText(cand.email);
+  var nums = [digits(cand.mobile), digits(cand.phone)].filter(function(d){ return d.length >= 7; });
+  var out = [];
+  cards.forEach(function(c){
+    if (excludeId && c.id === excludeId) return;
+    var reasons = [];
+    if (nm && dupKeyText(c.name) === nm && (!co || !dupKeyText(c.company) || dupKeyText(c.company) === co)) reasons.push('姓名相同');
+    if (em && normText(c.email) === em) reasons.push('Email 相同');
+    var cn = [digits(c.mobile), digits(c.phone)].filter(function(d){ return d.length >= 7; });
+    if (nums.some(function(a){ return cn.some(function(b){ return a === b || (a.length >= 8 && b.length >= 8 && (a.slice(-8) === b.slice(-8))); }); })) reasons.push('電話相同');
+    if (reasons.length) out.push({ card: c, reasons: reasons });
+  });
+  return out;
+}
+function dupLabel(c){ return (c.name || '（未填姓名）') + (c.company ? '（' + c.company + '）' : '') + '［' + catOf(c) + '］'; }
+function updateDupWarn(){
+  var el = $('dupWarn'); if (!el) return;
+  var cand = { name: $('name').value, company: $('company').value, email: $('email').value, phone: $('phone').value, mobile: $('mobile').value };
+  var d = (cand.name.trim() || cand.email.trim() || cand.mobile.trim() || cand.phone.trim()) ? findDuplicates(cand, editingId) : [];
+  if (!d.length) { el.className = 'dup-warn'; el.textContent = ''; return; }
+  el.textContent = '⚠️ 可能重複：名片簿已有 ' + d.slice(0, 3).map(function(x){ return dupLabel(x.card) + '，' + x.reasons.join('、'); }).join('；') + (d.length > 3 ? '；…共 ' + d.length + ' 張' : '') + '。若是同一人，建議改為編輯原名片。';
+  el.className = 'dup-warn show';
+}
+function setFieldWarn(inputId, warnId, bad, text){
+  var w = $(warnId); if (!w) return;
+  w.textContent = bad ? text : '';
+  w.className = 'field-warn' + (bad ? ' show' : '');
+  $(inputId).classList.toggle('invalid-soft', !!bad);
+}
+function updateFieldWarns(){
+  var em = $('email').value.trim();
+  setFieldWarn('email', 'emailWarn', !!em && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em), '⚠️ Email 格式看起來不完整，請確認（仍可儲存）。');
+  var ws = $('website').value.trim();
+  setFieldWarn('website', 'websiteWarn', !!ws && !safeWebHref(ws), '⚠️ 網址格式不支援，清單中將不會顯示成可點的連結。');
+}
+var dupTimer = null;
+function bindDupCheck(){
+  ['name','company','email','phone','mobile','website'].forEach(function(id){
+    ['input','change','blur','compositionend'].forEach(function(ev){
+      $(id).addEventListener(ev, function(){ clearTimeout(dupTimer); dupTimer = setTimeout(function(){ updateDupWarn(); updateFieldWarns(); }, 150); });
+    });
+  });
+}
+
 /* ===================== 儲存／刪除 ===================== */
+var savingForm = false;
+var dupConfirmedKey = '';
 async function saveForm(){
+  if (savingForm) return; // 防止連點造成重複新增
   hideMsg('formMsg');
   var name = $('name').value.trim();
   if (!editingId && !photos.front) {
@@ -1317,6 +1411,24 @@ async function saveForm(){
     return;
   }
   if (!name && !$('company').value.trim()) { showMsg('formMsg', 'err', '請至少填寫「姓名」或「公司」。'); return; }
+  var dupCand = { name: name, company: $('company').value.trim(), email: $('email').value.trim(), phone: $('phone').value.trim(), mobile: $('mobile').value.trim() };
+  var dups = findDuplicates(dupCand, editingId);
+  var dupKey = JSON.stringify(dupCand) + '|' + (editingId || '');
+  if (dups.length && dupConfirmedKey !== dupKey) {
+    dupConfirmedKey = dupKey;
+    updateDupWarn();
+    if (!confirm('可能是重複的名片：\n' + dups.slice(0, 3).map(function(x){ return '• ' + dupLabel(x.card) + '（' + x.reasons.join('、') + '）'; }).join('\n') + '\n\n仍要儲存這張名片嗎？\n（按「取消」可返回修改，或先編輯原本那張名片）')) {
+      showMsg('formMsg', 'warn', '尚未儲存：偵測到可能重複的名片。若確定是不同的人，再按一次「儲存」即可。');
+      return;
+    }
+  }
+  savingForm = true;
+  $('btnSave').disabled = true;
+  try {
+  await saveFormBody();
+  } finally { savingForm = false; $('btnSave').disabled = false; }
+}
+async function saveFormBody(){
   var front = await shrinkDataUrl(photos.front, 640, 0.72);
   var back = await shrinkDataUrl(photos.back, 640, 0.72);
   var personPhoto = await shrinkDataUrl(photos.person, 720, 0.72);
@@ -1371,10 +1483,21 @@ function deleteCard(id){
 }
 
 /* ===================== 事件 ===================== */
+var renderQueued = false;
+function queueRender(){
+  if (renderQueued) return;
+  renderQueued = true;
+  var run = function(){ renderQueued = false; render(); };
+  if (window.requestAnimationFrame) requestAnimationFrame(run); else setTimeout(run, 0);
+}
 function bind(){
   ['q','fCategory','fSort','fFrom','fTo'].forEach(function(id){
     ['input', 'change', 'search', 'keyup', 'compositionend', 'blur'].forEach(function(ev){
-      $(id).addEventListener(ev, function(){ render(); });
+      $(id).addEventListener(ev, function(e){
+        // 中文輸入法組字中先不篩選，等選字完成（compositionend）再篩選；同一時間內的多個事件合併成一次重繪
+        if (id === 'q' && e && e.isComposing) return;
+        queueRender();
+      });
     });
   });
   $('btnReset').addEventListener('click', function(){
@@ -2110,7 +2233,8 @@ function fmtSyncTime(t){
 }
 function buildBackup(list){
   list = list || [];
-  return { version: 1, updatedAt: new Date().toISOString(), count: list.length, cards: list };
+  // deleted：已刪除名片的紀錄（id → 刪除時間），讓其他裝置同步時不會把已刪除的名片救回來
+  return { version: 1, updatedAt: new Date().toISOString(), count: list.length, cards: list, deleted: pruneTombstones(loadTombstones()) };
 }
 function extractCardsArray(data){
   if (Array.isArray(data)) return data;
@@ -2155,6 +2279,50 @@ function mergeCards(localList, remoteList, tombstones){
     }
   });
   return { list: out, added: added, updated: updated, skippedDeleted: skipped };
+}
+var TOMB_KEEP_MS = 180 * 24 * 3600 * 1000;
+function pruneTombstones(t){
+  var out = {}, now = Date.now();
+  Object.keys(t || {}).forEach(function(k){ var v = Number(t[k]) || 0; if (v > 0 && now - v < TOMB_KEEP_MS) out[k] = v; });
+  return out;
+}
+// 合併雲端的刪除紀錄到本機（取較晚的刪除時間）
+function mergeRemoteTombstones(remoteData){
+  var t = loadTombstones();
+  var rd = remoteData && typeof remoteData === 'object' && remoteData.deleted;
+  if (rd && typeof rd === 'object' && !Array.isArray(rd)) {
+    Object.keys(rd).forEach(function(id){ var v = Number(rd[id]) || 0; if (v > (Number(t[id]) || 0)) t[id] = v; });
+  }
+  t = pruneTombstones(t);
+  lsSet(GH_TOMB_STORE, JSON.stringify(t));
+  return t;
+}
+// 移除「刪除時間不早於最後修改時間」的名片（在別台裝置刪除的）
+function applyTombstones(list, tomb){
+  var kept = [], removed = 0;
+  (list || []).forEach(function(c){
+    var t = Number((tomb || {})[String(c.id)]) || 0;
+    var u = Number(c.updatedAt) || Number(c.createdAt) || 0;
+    if (t && u <= t) { removed++; return; }
+    kept.push(c);
+  });
+  return { list: kept, removed: removed };
+}
+// 把雲端資料合併進本機：合併刪除紀錄 → 依 id 合併名片 → 套用刪除紀錄
+function mergeRemoteIntoLocal(remoteData){
+  var tomb = mergeRemoteTombstones(remoteData);
+  var m = remoteData ? mergeCards(cards, extractCardsArray(remoteData), tomb) : { list: cards.slice(), added: 0, updated: 0, skippedDeleted: 0 };
+  var ap = applyTombstones(m.list, tomb);
+  m.list = ap.list; m.removed = ap.removed;
+  m.changed = !!(m.added || m.updated || ap.removed);
+  return m;
+}
+function sameDeletedMap(a, b){
+  a = pruneTombstones(a || {}); b = pruneTombstones(b || {});
+  var ka = Object.keys(a).sort(), kb = Object.keys(b).sort();
+  if (ka.length !== kb.length) return false;
+  for (var i = 0; i < ka.length; i++) if (ka[i] !== kb[i] || Number(a[ka[i]]) !== Number(b[kb[i]])) return false;
+  return true;
 }
 function loadTombstones(){ try { var o = JSON.parse(lsGet(GH_TOMB_STORE) || '{}'); return (o && typeof o === 'object') ? o : {}; } catch(e){ return {}; } }
 function addTombstone(id){ var t = loadTombstones(); t[String(id)] = Date.now(); lsSet(GH_TOMB_STORE, JSON.stringify(t)); }
@@ -2215,33 +2383,61 @@ async function ghPutFile(token, payload, sha){
   var headers = ghHeaders(token); headers['Content-Type'] = 'application/json';
   return ghFetch(ghApiUrl(), { method: 'PUT', headers: headers, body: JSON.stringify(body), cache: 'no-store' });
 }
-// 上傳本機名片；opts.mergeRemote：先把雲端資料合併回本機再上傳（手動同步用，避免覆蓋其他裝置新增的名片）
+// 同步：先讀雲端 → 合併（含其他裝置新增／修改／刪除）→ 有差異才上傳。
+// 若上傳時遇到 SHA 衝突（409/422），重新讀取、重新合併後再上傳，最多重試 3 次，不會盲目覆蓋雲端。
 async function ghPush(opts){
   opts = opts || {};
   var token = getGhToken();
   if (!token) { refreshSyncIdle(); return { ok: false, skipped: true }; }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    setSyncState('err', '目前離線：名片已存在本機，恢復網路後會自動同步。');
+    return { ok: false, error: '目前離線' };
+  }
   if (ghBusy) { ghQueued = true; return { ok: false, queued: true }; }
   ghBusy = true;
   setSyncState('busy', '同步中…');
   var result;
   try{
-    var remote = await ghGetFile(token);
-    if (opts.mergeRemote && remote.data) {
-      var m = mergeCards(cards, extractCardsArray(remote.data), loadTombstones());
-      if (m.added || m.updated) { var sr = saveCards(m.list); if (sr.ok) { loadCards(); render(); } }
+    var pulled = { added: 0, updated: 0, removed: 0 };
+    var wrote = false;
+    for (var attempt = 0; attempt < 4; attempt++) {
+      var remote = await ghGetFile(token);
+      var m = mergeRemoteIntoLocal(remote.data);
+      if (m.changed) {
+        var sr = saveCards(m.list);
+        if (!sr.ok) throw new Error('寫入本機失敗：' + ((sr.error && sr.error.message) || sr.error));
+        loadCards(); render();
+        pulled.added += m.added; pulled.updated += m.updated; pulled.removed += m.removed;
+      }
+      var payload = buildBackup(cards);
+      var remoteSame = false;
+      if (remote.exists && remote.data) {
+        try {
+          var rArr = extractCardsArray(remote.data).filter(function(c){ return c && typeof c === 'object'; }).map(function(c){ var o = normalizeCard(c); o.updatedAt = Number(c.updatedAt) || 0; return o; });
+          var rIds = {}; rArr.forEach(function(c){ rIds[c.id] = 1; });
+          remoteSame = rArr.length === cards.length && cards.every(function(c){ return rIds[c.id]; }) &&
+            (function(){ var sig = {}; rArr.forEach(function(c){ sig[c.id] = cardSig(c); }); return cards.every(function(c){ return sig[c.id] === cardSig(c); }); })() &&
+            sameDeletedMap(remote.data.deleted, payload.deleted);
+        } catch(e){ remoteSame = false; }
+      }
+      if (remoteSame) { wrote = false; break; }
+      var res = await ghPutFile(token, payload, remote.exists ? remote.sha : null);
+      if (res.status === 409 || res.status === 422) {
+        if (attempt < 3) { await new Promise(function(r){ setTimeout(r, 400 * (attempt + 1)); }); continue; }
+        throw new Error('雲端檔案同時被其他裝置更新（' + res.status + '），已重試多次仍衝突，請稍後再按一次同步。');
+      }
+      if (!res.ok) throw new Error(ghErrorText(res.status, await readErrBody(res), res.headers.get('x-ratelimit-remaining')));
+      wrote = true;
+      break;
     }
-    var payload = buildBackup(cards);
-    var res = await ghPutFile(token, payload, remote.exists ? remote.sha : null);
-    if (res.status === 409 || res.status === 422) {
-      // SHA 衝突：重新取得最新 sha 後重試一次
-      var again = await ghGetFile(token);
-      res = await ghPutFile(token, buildBackup(cards), again.exists ? again.sha : null);
-    }
-    if (!res.ok) throw new Error(ghErrorText(res.status, await readErrBody(res), res.headers.get('x-ratelimit-remaining')));
     var now = new Date().toISOString();
     lsSet(GH_LAST_STORE, now);
-    setSyncState('ok', '已同步 ' + fmtSyncTime(now) + '（共 ' + cards.length + ' 張）');
-    result = { ok: true };
+    var extra = [];
+    if (pulled.added) extra.push('從雲端取得 ' + pulled.added + ' 張');
+    if (pulled.updated) extra.push('更新 ' + pulled.updated + ' 張');
+    if (pulled.removed) extra.push('同步刪除 ' + pulled.removed + ' 張');
+    setSyncState('ok', '已同步 ' + fmtSyncTime(now) + '（共 ' + cards.length + ' 張' + (extra.length ? '；' + extra.join('、') : '') + '）');
+    result = { ok: true, wrote: wrote, pulled: pulled };
   }catch(e){
     var reason = (e && e.message) || String(e);
     setSyncState('err', '同步失敗：' + reason);
@@ -2271,12 +2467,13 @@ async function ghPullMerge(){
       showMsg('syncMsg', 'warn', '雲端尚無名片資料，本機資料未變更。');
       return;
     }
-    var m = mergeCards(cards, extractCardsArray(remote.data), loadTombstones());
+    var m = mergeRemoteIntoLocal(remote.data);
     var sr = saveCards(m.list);
     if (!sr.ok) throw new Error('寫入本機失敗：' + ((sr.error && sr.error.message) || sr.error));
     loadCards(); render();
     var text = '已從雲端合併：新增 ' + m.added + ' 張、更新 ' + m.updated + ' 張，目前共 ' + cards.length + ' 張。';
     if (m.skippedDeleted) text += '（略過 ' + m.skippedDeleted + ' 張本機已刪除的名片）';
+    if (m.removed) text += '（同步刪除 ' + m.removed + ' 張在其他裝置已刪除的名片）';
     if (sr.droppedImages) text += '\n⚠️ 本機儲存空間不足，部分照片未保存。';
     showMsg('syncMsg', 'ok', text);
     // 合併後回寫雲端，讓雲端包含本機獨有的名片
@@ -2361,8 +2558,21 @@ function bindSync(){
   $('btnImportJson').addEventListener('click', function(){ $('fileImportJson').click(); });
   $('fileImportJson').addEventListener('change', function(){ importJsonFile(this.files && this.files[0]); this.value = ''; });
   $('syncBadge').addEventListener('click', function(){ var b = $('syncBox'); b.open = true; b.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
-  window.addEventListener('online', function(){ if (ghConfigured() && $('syncBadge').classList.contains('err')) ghPush({ silent: true }); });
+  window.addEventListener('online', function(){ if (ghConfigured()) ghPush({ silent: true }); });
+  // 回到前景（iPhone 從其他 App 切回來）時自動同步一次，最多每 60 秒一次
+  document.addEventListener('visibilitychange', function(){
+    if (document.visibilityState !== 'visible' || !ghConfigured()) return;
+    var last = ghVisibilitySyncAt || 0;
+    if (Date.now() - last < 60000) return;
+    ghVisibilitySyncAt = Date.now();
+    ghPush({ silent: true });
+  });
+  // 其他分頁修改了名片時同步畫面
+  window.addEventListener('storage', function(ev){
+    if (ev.key === KEY && !$('modal').classList.contains('open')) { loadCards(); render(); }
+  });
 }
+var ghVisibilitySyncAt = 0;
 
 setupPWA();
 loadCards();
@@ -2376,7 +2586,11 @@ bindCameraCrop();
 bind();
 bindSync();
 initSyncUI();
-render();
+bindDupCheck();
+  render();
+  if (storageLoadFailed) toast('⚠️ 本機名片資料讀取失敗，已另外保留原始備份。請先用「匯入 JSON」或「從雲端載入」還原，避免覆蓋。', 8000);
+  // 開啟時自動與雲端合併一次（已設定 Token 時）
+  if (ghConfigured()) setTimeout(function(){ ghPush({ silent: true }); }, 800);
 
 // 提供測試與除錯用（不影響操作）
 window.BCB = { parseCardText: parseCardText, fileToJpeg: fileToJpeg, utf8ToBase64: utf8ToBase64, base64ToUtf8: base64ToUtf8, mergeCards: mergeCards, buildBackup: buildBackup };
