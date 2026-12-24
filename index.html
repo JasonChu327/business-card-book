@@ -45,8 +45,11 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .filters-grid .full{grid-column:1/-1}
 .date-range{display:flex;gap:6px;align-items:center}
 .date-range span{color:var(--muted);font-size:.85rem}
-.date-wrap{position:relative;display:block;flex:1 1 0;min-width:0}
-.date-wrap>input[type=date]{display:block;width:100%;min-width:0}
+.date-wrap{position:relative;display:block;flex:1 1 0;min-width:0;overflow:hidden;border:1px solid #d1d5db;border-radius:8px;background:#fff}
+.date-wrap:focus-within{outline:2px solid #9dc0e0;border-color:var(--secondary)}
+/* iPhone 的日期欄有自己的最小寬度會超出畫面：取消原生外觀，外框改畫在 .date-wrap 並裁切 */
+.date-wrap>input[type=date]{-webkit-appearance:none;appearance:none;display:block;width:100%;min-width:0;max-width:100%;min-height:42px;margin:0;border:0;outline:0;background:transparent;text-align:left}
+.date-wrap>input[type=date]::-webkit-date-and-time-value{text-align:left}
 .date-any{display:none;position:absolute;left:11px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:16px;pointer-events:none;line-height:1}
 .date-wrap>input[type=date].is-empty+.date-any{display:block}
 /* 空白時隱藏 WebKit 以灰色顯示的「今天」日期，改由上方「不限」提示取代；點擊仍可開啟原生日期選擇 */
@@ -2778,8 +2781,6 @@ bindDupCheck();
   updateDateEmptyState();
 
 /* ===================== 窄螢幕搜尋提示與日期空白狀態 ===================== */
-var Q_PLACEHOLDER_FULL = '🔍 快速搜尋：姓名／公司／職稱／電話／Email／地址／備註';
-var Q_PLACEHOLDER_SHORT = '🔍 搜尋姓名／公司／電話';
 var qMeasureCtx = null;
 function textWidth(text, font){
   try { if (!qMeasureCtx) qMeasureCtx = document.createElement('canvas').getContext('2d'); qMeasureCtx.font = font; return qMeasureCtx.measureText(text).width; }
@@ -2787,6 +2788,9 @@ function textWidth(text, font){
 }
 // 窄螢幕放不下完整提示時改用較短的提示；完整說明仍在 aria-label
 function updateSearchPlaceholder(){
+  // 提示文字放在函式內：啟動時會先呼叫本函式，若放在外層此時尚未賦值，畫面會顯示 undefined
+  var Q_PLACEHOLDER_FULL = '🔍 快速搜尋：姓名／公司／職稱／電話／Email／地址／備註';
+  var Q_PLACEHOLDER_SHORT = '🔍 搜尋姓名／公司／電話';
   var el = $('q'); if (!el) return;
   var cs = getComputedStyle(el);
   var avail = el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0) - 22; // 預留 type=search 右側圖示空間
